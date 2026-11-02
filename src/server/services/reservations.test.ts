@@ -27,29 +27,35 @@ const input = createReservationSchema.parse({
   customer: { name: "Анна Смирнова", phone: "+7 916 123-45-67" },
 });
 
-function createTransaction(overrides: {
-  restaurant?: unknown;
-  tables?: unknown[];
-  reservations?: unknown[];
-  customer?: unknown;
-} = {}) {
-  const reservationCreate = vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
-    id: "reservation-1",
-    confirmationCode: data.confirmationCode as string,
-    startsAt: data.startsAt as Date,
-    endsAt: data.endsAt as Date,
-    guestCount: data.guestCount as number,
-    status: data.status as ReservationStatus,
-  }));
+function createTransaction(
+  overrides: {
+    restaurant?: unknown;
+    tables?: unknown[];
+    reservations?: unknown[];
+    customer?: unknown;
+  } = {},
+) {
+  const reservationCreate = vi.fn(
+    async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "reservation-1",
+      confirmationCode: data.confirmationCode as string,
+      startsAt: data.startsAt as Date,
+      endsAt: data.endsAt as Date,
+      guestCount: data.guestCount as number,
+      status: data.status as ReservationStatus,
+    }),
+  );
   const customerCreate = vi.fn().mockResolvedValue({ id: "customer-new" });
   const transaction = {
     restaurant: {
       findFirst: vi.fn().mockResolvedValue(overrides.restaurant ?? restaurant),
     },
     table: {
-      findMany: vi.fn().mockResolvedValue(
-        overrides.tables ?? [{ id: "table-small" }, { id: "table-large" }],
-      ),
+      findMany: vi
+        .fn()
+        .mockResolvedValue(
+          overrides.tables ?? [{ id: "table-small" }, { id: "table-large" }],
+        ),
     },
     reservation: {
       findMany: vi.fn().mockResolvedValue(overrides.reservations ?? []),
@@ -103,15 +109,21 @@ describe("reservation service", () => {
   });
 
   it("reuses an existing customer with the normalized phone", async () => {
-    const { transaction, customerCreate, reservationCreate } = createTransaction({
-      customer: { id: "customer-existing" },
-    });
+    const { transaction, customerCreate, reservationCreate } =
+      createTransaction({
+        customer: { id: "customer-existing" },
+      });
 
-    await createReservation(input, {
-      $transaction: vi.fn(async (callback: (tx: typeof transaction) => unknown) =>
-        callback(transaction),
-      ),
-    } as unknown as ReservationDatabase, now);
+    await createReservation(
+      input,
+      {
+        $transaction: vi.fn(
+          async (callback: (tx: typeof transaction) => unknown) =>
+            callback(transaction),
+        ),
+      } as unknown as ReservationDatabase,
+      now,
+    );
 
     expect(transaction.customer.findFirst).toHaveBeenCalledWith({
       where: { normalizedPhone: "+79161234567" },
@@ -127,10 +139,12 @@ describe("reservation service", () => {
   it("rejects when there is no suitable active table", async () => {
     const { database } = createTransaction({ tables: [] });
 
-    await expect(createReservation(input, database, now)).rejects.toMatchObject({
-      code: "NO_TABLE_AVAILABLE",
-      status: 409,
-    });
+    await expect(createReservation(input, database, now)).rejects.toMatchObject(
+      {
+        code: "NO_TABLE_AVAILABLE",
+        status: 409,
+      },
+    );
   });
 
   it("rejects a conflicting booking and permits cancelled reservations", async () => {
@@ -144,16 +158,20 @@ describe("reservation service", () => {
       reservations: [{ ...conflict, status: ReservationStatus.CONFIRMED }],
     });
 
-    await expect(createReservation(input, database, now)).rejects.toMatchObject({
-      code: "BOOKING_CONFLICT",
-      status: 409,
-    });
+    await expect(createReservation(input, database, now)).rejects.toMatchObject(
+      {
+        code: "BOOKING_CONFLICT",
+        status: 409,
+      },
+    );
 
     const cancelled = createTransaction({
       tables: [{ id: "table-small" }],
       reservations: [],
     });
-    await expect(createReservation(input, cancelled.database, now)).resolves.toMatchObject({
+    await expect(
+      createReservation(input, cancelled.database, now),
+    ).resolves.toMatchObject({
       status: ReservationStatus.PENDING,
     });
   });
@@ -178,18 +196,24 @@ describe("reservation service", () => {
     const transaction = fixture.transaction;
     let attempts = 0;
     const database = {
-      $transaction: vi.fn(async (callback: (tx: typeof transaction) => unknown) => {
-        attempts += 1;
+      $transaction: vi.fn(
+        async (callback: (tx: typeof transaction) => unknown) => {
+          attempts += 1;
 
-        if (attempts === 1) {
-          throw Object.assign(new Error("serialization failure"), { code: "P2034" });
-        }
+          if (attempts === 1) {
+            throw Object.assign(new Error("serialization failure"), {
+              code: "P2034",
+            });
+          }
 
-        return callback(transaction);
-      }),
+          return callback(transaction);
+        },
+      ),
     } as unknown as ReservationDatabase;
 
-    await expect(createReservation(input, database, now)).resolves.toMatchObject({
+    await expect(
+      createReservation(input, database, now),
+    ).resolves.toMatchObject({
       status: ReservationStatus.PENDING,
     });
     expect(attempts).toBe(2);
@@ -198,14 +222,18 @@ describe("reservation service", () => {
   it("returns a conflict after the retry limit is exhausted", async () => {
     const database = {
       $transaction: vi.fn(async () => {
-        throw Object.assign(new Error("serialization failure"), { code: "P2034" });
+        throw Object.assign(new Error("serialization failure"), {
+          code: "P2034",
+        });
       }),
     } as unknown as ReservationDatabase;
 
-    await expect(createReservation(input, database, now)).rejects.toMatchObject({
-      code: "BOOKING_CONFLICT",
-      status: 409,
-    });
+    await expect(createReservation(input, database, now)).rejects.toMatchObject(
+      {
+        code: "BOOKING_CONFLICT",
+        status: 409,
+      },
+    );
     expect(database.$transaction).toHaveBeenCalledTimes(3);
   });
 });

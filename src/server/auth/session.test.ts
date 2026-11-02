@@ -1,0 +1,79 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getCurrentStaffUser, getStaffSession } from "@/server/auth/session";
+import type { StaffSession } from "@/server/auth/session";
+
+const sessionMocks = vi.hoisted(() => ({ getIronSession: vi.fn() }));
+
+vi.mock("iron-session", () => ({
+  getIronSession: sessionMocks.getIronSession,
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
+const request = {} as IncomingMessage;
+const response = {} as ServerResponse;
+
+describe("iron-session configuration", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("uses an encrypted cookie with the required browser security flags", async () => {
+    sessionMocks.getIronSession.mockResolvedValue({});
+
+    await getStaffSession(request, response);
+
+    const options = sessionMocks.getIronSession.mock.calls[0][2];
+    expect(options.password.length).toBeGreaterThanOrEqual(32);
+    expect(options.cookieName).toBe("tablehouse_staff_session");
+    expect(options.ttl).toBe(8 * 60 * 60);
+    expect(options.cookieOptions).toMatchObject({
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 8 * 60 * 60,
+    });
+  });
+
+  it("resolves the current identity from the session id without exposing hashes", async () => {
+    sessionMocks.getIronSession.mockResolvedValue({
+      staffUserId: "staff-1",
+    } satisfies StaffSession);
+    const database = {
+      staffUser: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({
+            id: "staff-1",
+            email: "manager@tablehouse.test",
+          }),
+      },
+    } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
+
+    await expect(
+      getCurrentStaffUser(request, response, database),
+    ).resolves.toEqual({
+      id: "staff-1",
+      email: "manager@tablehouse.test",
+    });
+    expect(database.staffUser.findUnique).toHaveBeenCalledWith({
+      where: { id: "staff-1" },
+      select: { id: true, email: true },
+    });
+  });
+
+  it("destroys stale session cookies when the employee no longer exists", async () => {
+    const destroy = vi.fn();
+    sessionMocks.getIronSession.mockResolvedValue({
+      staffUserId: "missing-user",
+      destroy,
+    });
+    const database = {
+      staffUser: { findUnique: vi.fn().mockResolvedValue(null) },
+    } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
+
+    await expect(
+      getCurrentStaffUser(request, response, database),
+    ).resolves.toBeNull();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+});

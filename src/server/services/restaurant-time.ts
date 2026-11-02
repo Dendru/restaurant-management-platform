@@ -15,7 +15,11 @@ export interface TimeWindow {
   endsAt: Date;
 }
 
-function parseTime(value: string): { hour: number; minute: number; total: number } {
+function parseTime(value: string): {
+  hour: number;
+  minute: number;
+  total: number;
+} {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
   const hour = match ? Number(match[1]) : -1;
   const minute = match ? Number(match[2]) : -1;
@@ -36,7 +40,9 @@ function toInstant(
   timezone: string,
 ): Temporal.Instant | undefined {
   try {
-    return dateTime.toZonedDateTime(timezone, { disambiguation: "reject" }).toInstant();
+    return dateTime
+      .toZonedDateTime(timezone, { disambiguation: "reject" })
+      .toInstant();
   } catch {
     return undefined;
   }
@@ -64,7 +70,10 @@ export function getDailyTimeWindows(
   const opening = parseTime(schedule.openTime);
   const closing = parseTime(schedule.closeTime);
 
-  if (schedule.slotIntervalMinutes <= 0 || schedule.defaultDurationMinutes <= 0) {
+  if (
+    schedule.slotIntervalMinutes <= 0 ||
+    schedule.defaultDurationMinutes <= 0
+  ) {
     throw new ServiceError(
       "INVALID_RESTAURANT_CONFIGURATION",
       "Интервал и длительность бронирования должны быть положительными",
@@ -110,14 +119,18 @@ export function getDailyTimeWindows(
     offset + schedule.defaultDurationMinutes <= operatingMinutes;
     offset += schedule.slotIntervalMinutes
   ) {
-    const localStart = localDate.toPlainDateTime(openingTime).add({ minutes: offset });
+    const localStart = localDate
+      .toPlainDateTime(openingTime)
+      .add({ minutes: offset });
     const startInstant = toInstant(localStart, schedule.timezone);
 
     if (!startInstant) {
       continue;
     }
 
-    const endInstant = startInstant.add({ minutes: schedule.defaultDurationMinutes });
+    const endInstant = startInstant.add({
+      minutes: schedule.defaultDurationMinutes,
+    });
 
     if (Temporal.Instant.compare(endInstant, closeInstant) > 0) {
       continue;

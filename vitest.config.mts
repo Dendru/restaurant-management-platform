@@ -9,10 +9,17 @@ const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
 if (testDatabaseUrl) {
   const testDatabase = new URL(testDatabaseUrl);
-  const databaseName = decodeURIComponent(testDatabase.pathname.slice(1)).toLowerCase();
+  const databaseName = decodeURIComponent(
+    testDatabase.pathname.slice(1),
+  ).toLowerCase();
 
-  if (!/^postgres(?:ql)?:$/.test(testDatabase.protocol) || databaseName !== "tablehouse_test") {
-    throw new Error("TEST_DATABASE_URL must point specifically to the PostgreSQL database tablehouse_test.");
+  if (
+    !/^postgres(?:ql)?:$/.test(testDatabase.protocol) ||
+    databaseName !== "tablehouse_test"
+  ) {
+    throw new Error(
+      "TEST_DATABASE_URL must point specifically to the PostgreSQL database tablehouse_test.",
+    );
   }
 }
 

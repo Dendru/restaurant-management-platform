@@ -1,4 +1,4 @@
-import { hash } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
 import { createPrismaClient } from "../src/lib/create-prisma-client";
 
 const prisma = createPrismaClient();
@@ -72,11 +72,33 @@ const reservationStatuses = [
 ] as const;
 
 const daysFromToday = [
-  -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1,
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+  -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+  10, 11, 12,
 ];
 
 async function main() {
+  const staffEmail = "manager@tablehouse.test";
+  const seedStaffPassword = process.env.SEED_STAFF_PASSWORD;
+  const existingStaffUser = await prisma.staffUser.findUnique({
+    where: { email: staffEmail },
+    select: { id: true, passwordHash: true },
+  });
+
+  if (!existingStaffUser && !seedStaffPassword) {
+    throw new Error(
+      "Set SEED_STAFF_PASSWORD (at least 16 characters) to create the first staff account.",
+    );
+  }
+
+  if (
+    seedStaffPassword &&
+    (seedStaffPassword.length < 16 || seedStaffPassword.length > 128)
+  ) {
+    throw new Error(
+      "SEED_STAFF_PASSWORD must contain between 16 and 128 characters.",
+    );
+  }
+
   await prisma.restaurant.upsert({
     where: { id: restaurantId },
     create: {
@@ -162,18 +184,27 @@ async function main() {
     });
   }
 
-  const testPassword = process.env.SEED_STAFF_PASSWORD ?? "Tablehouse-Local-Test-2026!";
-  const passwordHash = await hash(testPassword, 12);
+  if (!existingStaffUser && seedStaffPassword) {
+    await prisma.staffUser.create({
+      data: {
+        id: stableId(400),
+        email: staffEmail,
+        passwordHash: await hash(seedStaffPassword, 12),
+      },
+    });
+  } else if (existingStaffUser && seedStaffPassword) {
+    const passwordMatches = await compare(
+      seedStaffPassword,
+      existingStaffUser.passwordHash,
+    );
 
-  await prisma.staffUser.upsert({
-    where: { email: "manager@tablehouse.test" },
-    create: {
-      id: stableId(400),
-      email: "manager@tablehouse.test",
-      passwordHash,
-    },
-    update: {},
-  });
+    if (!passwordMatches) {
+      await prisma.staffUser.update({
+        where: { id: existingStaffUser.id },
+        data: { passwordHash: await hash(seedStaffPassword, 12) },
+      });
+    }
+  }
 
   const [restaurants, zones, tables, customers, reservations, staffUsers] =
     await Promise.all([

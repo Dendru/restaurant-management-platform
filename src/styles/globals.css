@@ -22,7 +22,11 @@
 
 body {
   background-color: var(--background);
-  background-image: linear-gradient(90deg, rgb(200 150 62 / 2%) 1px, transparent 1px);
+  background-image: linear-gradient(
+    90deg,
+    rgb(200 150 62 / 2%) 1px,
+    transparent 1px
+  );
   background-size: 64px 64px;
   color: var(--foreground);
   font-family: var(--font-sans), sans-serif;
@@ -92,7 +96,10 @@ body {
   padding: 0.7rem 1rem;
   font-size: 0.875rem;
   font-weight: 650;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
 }
 
 .button-primary {
@@ -134,7 +141,10 @@ body {
   color: var(--foreground);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
 }
 
 .slot-button:hover {

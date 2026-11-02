@@ -25,17 +25,25 @@ function unwrapResponse<T>(response: ApiResponse<T>): T {
     return response.data;
   }
 
-  throw new ApiRequestError(0, response.error.code, response.error.message, response.error.details);
+  throw new ApiRequestError(
+    0,
+    response.error.code,
+    response.error.message,
+    response.error.details,
+  );
 }
 
 export async function fetchAvailability(
   query: AvailabilityQuery,
   signal?: AbortSignal,
 ): Promise<AvailabilityResult> {
-  const response = await apiClient.get<ApiResponse<AvailabilityResult>>("/availability", {
-    params: query,
-    signal,
-  });
+  const response = await apiClient.get<ApiResponse<AvailabilityResult>>(
+    "/availability",
+    {
+      params: query,
+      signal,
+    },
+  );
 
   return unwrapResponse(response.data);
 }

@@ -11,7 +11,9 @@ import { createReservation } from "@/server/services/reservations";
 
 export default async function handler(
   request: NextApiRequest,
-  response: NextApiResponse<ApiSuccess<Awaited<ReturnType<typeof createReservation>>> | ApiError>,
+  response: NextApiResponse<
+    ApiSuccess<Awaited<ReturnType<typeof createReservation>>> | ApiError
+  >,
 ) {
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");

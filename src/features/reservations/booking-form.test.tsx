@@ -39,10 +39,15 @@ function renderForm() {
 async function selectSlotAndContinue(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "18:00" }));
   await user.click(screen.getByRole("button", { name: "Продолжить" }));
-  expect(await screen.findByRole("heading", { name: "Ваши контакты" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "Ваши контакты" }),
+  ).toBeInTheDocument();
 }
 
-async function fillContact(user: ReturnType<typeof userEvent.setup>, phone = "+7 916 123-45-67") {
+async function fillContact(
+  user: ReturnType<typeof userEvent.setup>,
+  phone = "+7 916 123-45-67",
+) {
   await user.type(screen.getByLabelText("Имя"), "Анна Смирнова");
   await user.type(screen.getByLabelText("Телефон"), phone);
 }
@@ -71,7 +76,9 @@ describe("public booking flow", () => {
     const user = userEvent.setup();
     renderForm();
 
-    expect(await screen.findByRole("button", { name: "18:00" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "18:00" }),
+    ).toBeInTheDocument();
     expect(serviceMocks.fetchAvailability).toHaveBeenCalledWith(
       expect.objectContaining({ guests: 2 }),
       expect.any(AbortSignal),
@@ -107,9 +114,13 @@ describe("public booking flow", () => {
       });
 
     renderForm();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось загрузить свободное время.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не удалось загрузить свободное время.",
+    );
     await user.click(screen.getByRole("button", { name: "Повторить" }));
-    expect(await screen.findByRole("button", { name: "18:00" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "18:00" }),
+    ).toBeInTheDocument();
   });
 
   it("validates contact information before showing the review step", async () => {
@@ -119,8 +130,12 @@ describe("public booking flow", () => {
     await fillContact(user, "12345678");
     await user.click(screen.getByRole("button", { name: "Проверить данные" }));
 
-    expect(await screen.findByText("Укажите корректный номер телефона")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Проверьте заявку" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Укажите корректный номер телефона"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Проверьте заявку" }),
+    ).not.toBeInTheDocument();
     expect(serviceMocks.submitReservation).not.toHaveBeenCalled();
   });
 
@@ -132,16 +147,22 @@ describe("public booking flow", () => {
     await user.type(screen.getByLabelText(/Комментарий/), "У окна");
     await user.click(screen.getByRole("button", { name: "Проверить данные" }));
 
-    expect(await screen.findByRole("heading", { name: "Проверьте заявку" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Проверьте заявку" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("+79161234567")).toBeInTheDocument();
     expect(screen.getByText("У окна")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Отправить заявку" }));
 
-    expect(await screen.findByRole("heading", { name: "Спасибо, Анна Смирнова" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Спасибо, Анна Смирнова" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("TH-0123456789ABCDEF")).toBeInTheDocument();
     expect(screen.getByText("Ожидает подтверждения")).toBeInTheDocument();
-    expect(screen.getByText(/ожидает подтверждения сотрудником ресторана/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/ожидает подтверждения сотрудником ресторана/i),
+    ).toBeInTheDocument();
     expect(serviceMocks.submitReservation.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         guestCount: 2,
@@ -164,15 +185,25 @@ describe("public booking flow", () => {
     await user.click(screen.getByRole("button", { name: "Отправить заявку" }));
 
     expect(await screen.findByText(/Это время уже заняли/)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /Спасибо/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Выбрать другое время" }));
-    expect(await screen.findByRole("heading", { name: "Выберите время" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Спасибо/ }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Выбрать другое время" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Выберите время" }),
+    ).toBeInTheDocument();
   });
 
   it("shows a server validation response without submitting again", async () => {
     const user = userEvent.setup();
     serviceMocks.submitReservation.mockRejectedValue(
-      new ApiRequestError(400, "VALIDATION_ERROR", "Проверьте корректность переданных данных"),
+      new ApiRequestError(
+        400,
+        "VALIDATION_ERROR",
+        "Проверьте корректность переданных данных",
+      ),
     );
     renderForm();
     await selectSlotAndContinue(user);
@@ -180,8 +211,12 @@ describe("public booking flow", () => {
     await user.click(screen.getByRole("button", { name: "Проверить данные" }));
     await user.click(screen.getByRole("button", { name: "Отправить заявку" }));
 
-    expect(await screen.findByText("Проверьте корректность переданных данных")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /Спасибо/ })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Проверьте корректность переданных данных"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Спасибо/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a network error without claiming the booking succeeded", async () => {
@@ -195,13 +230,19 @@ describe("public booking flow", () => {
     await user.click(screen.getByRole("button", { name: "Проверить данные" }));
     await user.click(screen.getByRole("button", { name: "Отправить заявку" }));
 
-    expect(await screen.findByText(/Не удалось связаться с рестораном/)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /Спасибо/ })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/Не удалось связаться с рестораном/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Спасибо/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("uses the restaurant's local calendar date as the minimum date", () => {
     renderForm();
-    const minimumDate = Temporal.Now.plainDateISO(restaurant.timezone).toString();
+    const minimumDate = Temporal.Now.plainDateISO(
+      restaurant.timezone,
+    ).toString();
 
     expect(screen.getByLabelText("Дата")).toHaveAttribute("min", minimumDate);
   });

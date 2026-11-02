@@ -44,7 +44,11 @@ function isRetryableTransactionError(error: unknown): boolean {
 }
 
 function isConfirmationCodeCollision(error: unknown): boolean {
-  if (errorCode(error) !== "P2002" || typeof error !== "object" || error === null) {
+  if (
+    errorCode(error) !== "P2002" ||
+    typeof error !== "object" ||
+    error === null
+  ) {
     return false;
   }
 
@@ -80,7 +84,11 @@ export async function createReservation(
           }
 
           if (isDateInRestaurantPast(input.date, restaurant.timezone, now)) {
-            throw new ServiceError("DATE_IN_PAST", "Нельзя создать бронь за прошедшую дату", 400);
+            throw new ServiceError(
+              "DATE_IN_PAST",
+              "Нельзя создать бронь за прошедшую дату",
+              400,
+            );
           }
 
           const requestedInstant = getLocalDateTimeInstant(
@@ -100,11 +108,20 @@ export async function createReservation(
           const start = new Date(Number(requestedInstant.epochMilliseconds));
 
           if (start.getTime() <= Number(now.epochMilliseconds)) {
-            throw new ServiceError("TIME_IN_PAST", "Выбранное время уже прошло", 400);
+            throw new ServiceError(
+              "TIME_IN_PAST",
+              "Выбранное время уже прошло",
+              400,
+            );
           }
 
-          const requestedWindow = getDailyTimeWindows(restaurant, input.date).find(
-            (window) => window.time === input.time && window.startsAt.getTime() === start.getTime(),
+          const requestedWindow = getDailyTimeWindows(
+            restaurant,
+            input.date,
+          ).find(
+            (window) =>
+              window.time === input.time &&
+              window.startsAt.getTime() === start.getTime(),
           );
 
           if (!requestedWindow) {
@@ -134,20 +151,23 @@ export async function createReservation(
             );
           }
 
-          const overlappingReservations = await transaction.reservation.findMany({
-            where: {
-              restaurantId: restaurant.id,
-              tableId: { in: tables.map((table) => table.id) },
-              status: { in: [...BLOCKING_STATUSES] },
-              startsAt: { lt: requestedWindow.endsAt },
-              endsAt: { gt: requestedWindow.startsAt },
-            },
-            select: { tableId: true },
-          });
+          const overlappingReservations =
+            await transaction.reservation.findMany({
+              where: {
+                restaurantId: restaurant.id,
+                tableId: { in: tables.map((table) => table.id) },
+                status: { in: [...BLOCKING_STATUSES] },
+                startsAt: { lt: requestedWindow.endsAt },
+                endsAt: { gt: requestedWindow.startsAt },
+              },
+              select: { tableId: true },
+            });
           const occupiedTableIds = new Set(
             overlappingReservations.map((reservation) => reservation.tableId),
           );
-          const table = tables.find((candidate) => !occupiedTableIds.has(candidate.id));
+          const table = tables.find(
+            (candidate) => !occupiedTableIds.has(candidate.id),
+          );
 
           if (!table) {
             throw new ServiceError(
@@ -206,7 +226,8 @@ export async function createReservation(
       );
     } catch (error) {
       const retryable =
-        isRetryableTransactionError(error) || isConfirmationCodeCollision(error);
+        isRetryableTransactionError(error) ||
+        isConfirmationCodeCollision(error);
 
       if (!retryable) {
         throw error;
@@ -222,5 +243,9 @@ export async function createReservation(
     }
   }
 
-  throw new ServiceError("BOOKING_CONFLICT", "Не удалось создать бронирование", 409);
+  throw new ServiceError(
+    "BOOKING_CONFLICT",
+    "Не удалось создать бронирование",
+    409,
+  );
 }

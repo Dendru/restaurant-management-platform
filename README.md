@@ -54,3 +54,20 @@ bcrypt-хеш. Для локального seed его можно задать �
 - `POST /api/reservations` — создание бронирования с клиентом, датой, временем и количеством гостей.
 - Интеграционные тесты используют отдельную PostgreSQL `tablehouse_test` через `TEST_DATABASE_URL`.
 - Проверить/применить существующие миграции тестовой БД: `npm run db:test:status` и `npm run db:test:deploy`. Эти команды отклонят URL, если он не указывает ровно на `tablehouse_test`.
+
+## Вход сотрудников
+
+- Страница входа: `/admin/login`.
+- API: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
+- Для signed/encrypted cookie sessions требуется `SESSION_SECRET` длиной минимум 32 символа. В репозитории нет `.env.example`; задайте секрет только в локальном `.env`. Сгенерируйте его командой:
+
+```bash
+node --input-type=module -e "import { randomBytes } from 'node:crypto'; process.stdout.write(randomBytes(32).toString('base64url'))"
+```
+
+Добавьте полученное значение в локальный `.env` как `SESSION_SECRET=...`; не коммитьте его и не отправляйте в браузер.
+
+- Создание первой учётной записи выполняется seed-командой: задайте `SEED_STAFF_PASSWORD` (16–128 символов), затем выполните `npm run db:seed`. В PowerShell: `$env:SEED_STAFF_PASSWORD = '<уникальный пароль>'`. Seed сохранит только bcrypt hash; при повторном запуске без переменной пароль не меняется.
+- Будущие административные страницы могут использовать `requireAdminPage(context)` из `src/server/auth/guards`; API handlers оборачиваются в `withAdminApiAuth(handler)`. Изменяющие запросы должны присылать same-origin `Origin`/`Referer`.
+- Ограничитель попыток сейчас хранит счётчики в памяти процесса. Для горизонтально масштабируемой production-среды потребуется общее хранилище rate-limit state.
+- Сессии stateless: logout удаляет cookie браузера, но не может немедленно отозвать уже скопированную cookie; каждый запрос перепроверяет сотрудника по БД, срок cookie — 8 часов.

@@ -17,9 +17,13 @@ describe("getPublicRestaurantProfile", () => {
     };
     const database = {
       restaurant: { findFirst: vi.fn().mockResolvedValue(profile) },
-    } as unknown as NonNullable<Parameters<typeof getPublicRestaurantProfile>[0]>;
+    } as unknown as NonNullable<
+      Parameters<typeof getPublicRestaurantProfile>[0]
+    >;
 
-    await expect(getPublicRestaurantProfile(database)).resolves.toEqual(profile);
+    await expect(getPublicRestaurantProfile(database)).resolves.toEqual(
+      profile,
+    );
     expect(database.restaurant.findFirst).toHaveBeenCalledWith({
       where: { isActive: true },
       orderBy: { createdAt: "asc" },
@@ -35,7 +39,9 @@ describe("getPublicRestaurantProfile", () => {
   it("returns null when no active restaurant exists", async () => {
     const database = {
       restaurant: { findFirst: vi.fn().mockResolvedValue(null) },
-    } as unknown as NonNullable<Parameters<typeof getPublicRestaurantProfile>[0]>;
+    } as unknown as NonNullable<
+      Parameters<typeof getPublicRestaurantProfile>[0]
+    >;
 
     await expect(getPublicRestaurantProfile(database)).resolves.toBeNull();
   });

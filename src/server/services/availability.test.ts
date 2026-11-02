@@ -1,7 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it, vi } from "vitest";
 import { ReservationStatus } from "@/generated/prisma/client";
-import { getAvailability, hasAvailableTable, intervalsOverlap } from "@/server/services/availability";
+import {
+  getAvailability,
+  hasAvailableTable,
+  intervalsOverlap,
+} from "@/server/services/availability";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
@@ -18,23 +22,32 @@ const restaurant = {
   createdAt: new Date("2026-01-01T00:00:00Z"),
 };
 
-function createDatabase(overrides: {
-  restaurant?: unknown;
-  tables?: unknown[];
-  reservations?: unknown[];
-} = {}) {
-  const hasRestaurantOverride = Object.prototype.hasOwnProperty.call(overrides, "restaurant");
+function createDatabase(
+  overrides: {
+    restaurant?: unknown;
+    tables?: unknown[];
+    reservations?: unknown[];
+  } = {},
+) {
+  const hasRestaurantOverride = Object.prototype.hasOwnProperty.call(
+    overrides,
+    "restaurant",
+  );
 
   return {
     restaurant: {
       findFirst: vi
         .fn()
-        .mockResolvedValue(hasRestaurantOverride ? overrides.restaurant : restaurant),
+        .mockResolvedValue(
+          hasRestaurantOverride ? overrides.restaurant : restaurant,
+        ),
     },
     table: {
-      findMany: vi.fn().mockResolvedValue(
-        overrides.tables ?? [{ id: "table-1", capacity: 2 }],
-      ),
+      findMany: vi
+        .fn()
+        .mockResolvedValue(
+          overrides.tables ?? [{ id: "table-1", capacity: 2 }],
+        ),
     },
     reservation: {
       findMany: vi.fn().mockResolvedValue(overrides.reservations ?? []),
@@ -57,8 +70,17 @@ describe("availability service", () => {
     };
 
     expect(intervalsOverlap(adjacent, requested)).toBe(false);
-    expect(hasAvailableTable([{ id: "table-1", capacity: 1 }], [], requested, 2)).toBe(false);
-    expect(hasAvailableTable([{ id: "table-1", capacity: 2 }], [adjacent], requested, 2)).toBe(true);
+    expect(
+      hasAvailableTable([{ id: "table-1", capacity: 1 }], [], requested, 2),
+    ).toBe(false);
+    expect(
+      hasAvailableTable(
+        [{ id: "table-1", capacity: 2 }],
+        [adjacent],
+        requested,
+        2,
+      ),
+    ).toBe(true);
   });
 
   it("returns only slots whose tables have no blocking overlap", async () => {

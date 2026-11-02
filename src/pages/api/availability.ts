@@ -11,7 +11,9 @@ import { getAvailability } from "@/server/services/availability";
 
 export default async function handler(
   request: NextApiRequest,
-  response: NextApiResponse<ApiSuccess<Awaited<ReturnType<typeof getAvailability>>> | ApiError>,
+  response: NextApiResponse<
+    ApiSuccess<Awaited<ReturnType<typeof getAvailability>>> | ApiError
+  >,
 ) {
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");

@@ -27,7 +27,10 @@ const visitSchema = z.object({
 
 type VisitFields = z.infer<typeof visitSchema>;
 type Step = "visit" | "contact" | "review";
-type SubmissionError = { kind: "conflict" | "validation" | "network" | "server"; message: string };
+type SubmissionError = {
+  kind: "conflict" | "validation" | "network" | "server";
+  message: string;
+};
 
 interface BookingFormProps {
   restaurant: PublicRestaurantProfile | null;
@@ -57,7 +60,10 @@ function formatReservationDateTime(value: string, timezone: string): string {
 
 function getSubmissionError(error: unknown): SubmissionError {
   if (!(error instanceof ApiRequestError)) {
-    return { kind: "server", message: "Не удалось отправить заявку. Попробуйте ещё раз." };
+    return {
+      kind: "server",
+      message: "Не удалось отправить заявку. Попробуйте ещё раз.",
+    };
   }
 
   if (error.status === 409) {
@@ -74,11 +80,15 @@ function getSubmissionError(error: unknown): SubmissionError {
   if (error.status === 0) {
     return {
       kind: "network",
-      message: "Не удалось связаться с рестораном. Проверьте подключение и повторите попытку.",
+      message:
+        "Не удалось связаться с рестораном. Проверьте подключение и повторите попытку.",
     };
   }
 
-  return { kind: "server", message: "Сервис временно недоступен. Попробуйте отправить заявку позже." };
+  return {
+    kind: "server",
+    message: "Сервис временно недоступен. Попробуйте отправить заявку позже.",
+  };
 }
 
 function StepMarker({ current }: { current: Step }) {
@@ -90,7 +100,10 @@ function StepMarker({ current }: { current: Step }) {
   const currentIndex = steps.findIndex(({ id }) => id === current);
 
   return (
-    <ol className="grid grid-cols-3 border-b border-border px-5 sm:px-8" aria-label="Этапы бронирования">
+    <ol
+      className="grid grid-cols-3 border-b border-border px-5 sm:px-8"
+      aria-label="Этапы бронирования"
+    >
       {steps.map((step, index) => {
         const complete = index < currentIndex;
         const active = step.id === current;
@@ -121,7 +134,11 @@ function StepMarker({ current }: { current: Step }) {
 function FieldError({ children }: { children?: string }) {
   if (!children) return null;
 
-  return <p className="mt-1.5 text-sm text-red-700" role="alert">{children}</p>;
+  return (
+    <p className="mt-1.5 text-sm text-red-700" role="alert">
+      {children}
+    </p>
+  );
 }
 
 export function BookingForm({ restaurant }: BookingFormProps) {
@@ -130,27 +147,39 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   const today = useMemo(() => getRestaurantToday(timezone), [timezone]);
   const [step, setStep] = useState<Step>("visit");
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [reviewContact, setReviewContact] = useState<ReservationContact | null>(null);
-  const [submissionError, setSubmissionError] = useState<SubmissionError | null>(null);
+  const [reviewContact, setReviewContact] = useState<ReservationContact | null>(
+    null,
+  );
+  const [submissionError, setSubmissionError] =
+    useState<SubmissionError | null>(null);
 
   const visitForm = useForm<VisitFields>({
     resolver: zodResolver(visitSchema),
     mode: "onChange",
     defaultValues: { date: today, guestCount: 2 },
   });
-  const contactForm = useForm<ReservationContactInput, undefined, ReservationContact>({
+  const contactForm = useForm<
+    ReservationContactInput,
+    undefined,
+    ReservationContact
+  >({
     resolver: zodResolver(reservationContactSchema),
     mode: "onBlur",
     defaultValues: { customer: { name: "", phone: "" }, comment: "" },
   });
 
   const date = useWatch({ control: visitForm.control, name: "date" });
-  const guestCount = useWatch({ control: visitForm.control, name: "guestCount" });
+  const guestCount = useWatch({
+    control: visitForm.control,
+    name: "guestCount",
+  });
   const availabilityParams = availabilityQuerySchema.safeParse({
     date,
     guests: String(guestCount),
   });
-  const canQueryAvailability = Boolean(restaurant && availabilityParams.success);
+  const canQueryAvailability = Boolean(
+    restaurant && availabilityParams.success,
+  );
 
   const availabilityQuery = useQuery({
     queryKey: ["availability", date, guestCount],
@@ -165,9 +194,15 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   });
 
   const slots = availabilityQuery.data?.slots ?? [];
-  const isSelectedSlotAvailable = slots.some(({ time }) => time === selectedTime);
+  const isSelectedSlotAvailable = slots.some(
+    ({ time }) => time === selectedTime,
+  );
 
-  const bookingMutation = useMutation<ReservationReceipt, unknown, CreateReservationRequest>({
+  const bookingMutation = useMutation<
+    ReservationReceipt,
+    unknown,
+    CreateReservationRequest
+  >({
     mutationFn: submitReservation,
     onSuccess: () => setSubmissionError(null),
     onError: (error) => setSubmissionError(getSubmissionError(error)),
@@ -205,7 +240,8 @@ export function BookingForm({ restaurant }: BookingFormProps) {
     if (!validatedRequest.success) {
       setSubmissionError({
         kind: "validation",
-        message: "Данные изменились. Вернитесь к предыдущему шагу и проверьте поля.",
+        message:
+          "Данные изменились. Вернитесь к предыдущему шагу и проверьте поля.",
       });
       return;
     }
@@ -217,7 +253,9 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   async function returnToAvailableTimes() {
     setSelectedTime(null);
     setStep("visit");
-    await queryClient.invalidateQueries({ queryKey: ["availability", date, guestCount] });
+    await queryClient.invalidateQueries({
+      queryKey: ["availability", date, guestCount],
+    });
   }
 
   function startNewReservation() {
@@ -234,17 +272,27 @@ export function BookingForm({ restaurant }: BookingFormProps) {
 
   if (bookingMutation.isSuccess && reservation) {
     return (
-      <section className="booking-panel" aria-labelledby="booking-success-title">
+      <section
+        className="booking-panel"
+        aria-labelledby="booking-success-title"
+      >
         <div className="px-6 py-10 sm:px-10 sm:py-12">
           <p className="eyebrow">Заявка отправлена</p>
-          <div className="mt-5 flex size-14 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-2xl text-primary" aria-hidden="true">
+          <div
+            className="mt-5 flex size-14 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-2xl text-primary"
+            aria-hidden="true"
+          >
             ✓
           </div>
-          <h2 id="booking-success-title" className="mt-5 font-serif text-3xl leading-tight text-foreground sm:text-4xl">
+          <h2
+            id="booking-success-title"
+            className="mt-5 font-serif text-3xl leading-tight text-foreground sm:text-4xl"
+          >
             Спасибо, {reviewContact?.customer.name}
           </h2>
           <p className="mt-3 max-w-md text-base leading-7 text-secondary">
-            Заявка создана и ожидает подтверждения сотрудником ресторана. Мы не считаем её подтверждённой бронью, пока ресторан не свяжется с вами.
+            Заявка создана и ожидает подтверждения сотрудником ресторана. Мы не
+            считаем её подтверждённой бронью, пока ресторан не свяжется с вами.
           </p>
 
           <dl className="mt-8 divide-y divide-border border-y border-border">
@@ -256,19 +304,29 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             </div>
             <div className="flex justify-between gap-4 py-4 text-sm">
               <dt className="text-secondary">Гости</dt>
-              <dd className="font-medium text-foreground">{reservation.guestCount}</dd>
+              <dd className="font-medium text-foreground">
+                {reservation.guestCount}
+              </dd>
             </div>
             <div className="flex justify-between gap-4 py-4 text-sm">
               <dt className="text-secondary">Номер заявки</dt>
-              <dd className="font-mono font-medium text-foreground">{reservation.confirmationCode}</dd>
+              <dd className="font-mono font-medium text-foreground">
+                {reservation.confirmationCode}
+              </dd>
             </div>
             <div className="flex justify-between gap-4 py-4 text-sm">
               <dt className="text-secondary">Статус</dt>
-              <dd className="font-medium text-primary">Ожидает подтверждения</dd>
+              <dd className="font-medium text-primary">
+                Ожидает подтверждения
+              </dd>
             </div>
           </dl>
 
-          <button type="button" className="button-primary mt-8 w-full sm:w-auto" onClick={startNewReservation}>
+          <button
+            type="button"
+            className="button-primary mt-8 w-full sm:w-auto"
+            onClick={startNewReservation}
+          >
             Новая заявка
           </button>
         </div>
@@ -280,8 +338,12 @@ export function BookingForm({ restaurant }: BookingFormProps) {
     return (
       <section className="booking-panel p-6 sm:p-10" role="alert">
         <p className="eyebrow">Бронирование</p>
-        <h2 className="mt-4 font-serif text-3xl text-foreground">Сейчас заявки недоступны</h2>
-        <p className="mt-3 text-secondary">Не удалось загрузить информацию о ресторане. Попробуйте зайти позже.</p>
+        <h2 className="mt-4 font-serif text-3xl text-foreground">
+          Сейчас заявки недоступны
+        </h2>
+        <p className="mt-3 text-secondary">
+          Не удалось загрузить информацию о ресторане. Попробуйте зайти позже.
+        </p>
       </section>
     );
   }
@@ -293,24 +355,39 @@ export function BookingForm({ restaurant }: BookingFormProps) {
         {step === "visit" && (
           <form onSubmit={handleVisitContinue} noValidate>
             <p className="eyebrow">Шаг 1 из 3</p>
-            <h2 id="booking-title" className="mt-2 font-serif text-3xl text-foreground">Выберите время</h2>
-            <p className="mt-2 text-sm leading-6 text-secondary">Доступность обновляется по данным ресторана.</p>
+            <h2
+              id="booking-title"
+              className="mt-2 font-serif text-3xl text-foreground"
+            >
+              Выберите время
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-secondary">
+              Доступность обновляется по данным ресторана.
+            </p>
 
             <div className="mt-7 grid grid-cols-2 gap-4">
               <div>
-                <label htmlFor="visit-date" className="field-label">Дата</label>
+                <label htmlFor="visit-date" className="field-label">
+                  Дата
+                </label>
                 <input
                   id="visit-date"
                   type="date"
                   min={today}
                   className="field-control"
                   aria-invalid={Boolean(visitForm.formState.errors.date)}
-                  {...visitForm.register("date", { onChange: () => setSelectedTime(null) })}
+                  {...visitForm.register("date", {
+                    onChange: () => setSelectedTime(null),
+                  })}
                 />
-                <FieldError>{visitForm.formState.errors.date?.message}</FieldError>
+                <FieldError>
+                  {visitForm.formState.errors.date?.message}
+                </FieldError>
               </div>
               <div>
-                <label htmlFor="guest-count" className="field-label">Гости</label>
+                <label htmlFor="guest-count" className="field-label">
+                  Гости
+                </label>
                 <select
                   id="guest-count"
                   className="field-control"
@@ -319,37 +396,61 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                     onChange: () => setSelectedTime(null),
                   })}
                 >
-                  {Array.from({ length: 12 }, (_, index) => index + 1).map((count) => (
-                    <option key={count} value={count}>{count} {count === 1 ? "гость" : "гостей"}</option>
-                  ))}
+                  {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                    (count) => (
+                      <option key={count} value={count}>
+                        {count} {count === 1 ? "гость" : "гостей"}
+                      </option>
+                    ),
+                  )}
                 </select>
               </div>
             </div>
 
             <div className="mt-8">
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-sm font-semibold text-foreground">Свободное время</h3>
-                <span className="text-xs text-secondary">{restaurant.openTime} — {restaurant.closeTime}</span>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Свободное время
+                </h3>
+                <span className="text-xs text-secondary">
+                  {restaurant.openTime} — {restaurant.closeTime}
+                </span>
               </div>
 
               {availabilityQuery.isPending && canQueryAvailability && (
-                <p className="mt-4 text-sm text-secondary" role="status">Ищем свободное время…</p>
+                <p className="mt-4 text-sm text-secondary" role="status">
+                  Ищем свободное время…
+                </p>
               )}
               {availabilityQuery.isError && (
-                <div className="mt-4 border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+                <div
+                  className="mt-4 border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+                  role="alert"
+                >
                   <p>Не удалось загрузить свободное время.</p>
-                  <button type="button" className="mt-2 font-semibold underline" onClick={() => void availabilityQuery.refetch()}>
+                  <button
+                    type="button"
+                    className="mt-2 font-semibold underline"
+                    onClick={() => void availabilityQuery.refetch()}
+                  >
                     Повторить
                   </button>
                 </div>
               )}
-              {!availabilityQuery.isPending && !availabilityQuery.isError && slots.length === 0 && (
-                <p className="mt-4 border border-border bg-background px-4 py-5 text-sm text-secondary">
-                  На эту дату свободного времени нет. Выберите другой день или количество гостей.
-                </p>
-              )}
+              {!availabilityQuery.isPending &&
+                !availabilityQuery.isError &&
+                slots.length === 0 && (
+                  <p className="mt-4 border border-border bg-background px-4 py-5 text-sm text-secondary">
+                    На эту дату свободного времени нет. Выберите другой день или
+                    количество гостей.
+                  </p>
+                )}
               {slots.length > 0 && (
-                <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="Доступные временные слоты">
+                <div
+                  className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4"
+                  role="group"
+                  aria-label="Доступные временные слоты"
+                >
                   {slots.map(({ time }) => (
                     <button
                       key={time}
@@ -366,7 +467,10 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             </div>
 
             {submissionError?.kind === "conflict" && (
-              <p className="mt-5 border-l-2 border-primary bg-primary/10 px-4 py-3 text-sm text-foreground" role="alert">
+              <p
+                className="mt-5 border-l-2 border-primary bg-primary/10 px-4 py-3 text-sm text-foreground"
+                role="alert"
+              >
                 {submissionError.message} Доступность обновлена.
               </p>
             )}
@@ -374,7 +478,11 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             <button
               type="submit"
               className="button-primary mt-8 w-full"
-              disabled={!selectedTime || !isSelectedSlotAvailable || availabilityQuery.isFetching}
+              disabled={
+                !selectedTime ||
+                !isSelectedSlotAvailable ||
+                availabilityQuery.isFetching
+              }
             >
               Продолжить
             </button>
@@ -384,26 +492,40 @@ export function BookingForm({ restaurant }: BookingFormProps) {
         {step === "contact" && (
           <form onSubmit={handleContactContinue} noValidate>
             <p className="eyebrow">Шаг 2 из 3</p>
-            <h2 id="booking-title" className="mt-2 font-serif text-3xl text-foreground">Ваши контакты</h2>
+            <h2
+              id="booking-title"
+              className="mt-2 font-serif text-3xl text-foreground"
+            >
+              Ваши контакты
+            </h2>
             <p className="mt-2 text-sm leading-6 text-secondary">
-              {formatDate(date)} · {selectedTime} · {guestCount} {guestCount === 1 ? "гость" : "гостей"}
+              {formatDate(date)} · {selectedTime} · {guestCount}{" "}
+              {guestCount === 1 ? "гость" : "гостей"}
             </p>
 
             <div className="mt-7 space-y-5">
               <div>
-                <label htmlFor="guest-name" className="field-label">Имя</label>
+                <label htmlFor="guest-name" className="field-label">
+                  Имя
+                </label>
                 <input
                   id="guest-name"
                   autoComplete="name"
                   className="field-control"
                   placeholder="Как к вам обращаться"
-                  aria-invalid={Boolean(contactForm.formState.errors.customer?.name)}
+                  aria-invalid={Boolean(
+                    contactForm.formState.errors.customer?.name,
+                  )}
                   {...contactForm.register("customer.name")}
                 />
-                <FieldError>{contactForm.formState.errors.customer?.name?.message}</FieldError>
+                <FieldError>
+                  {contactForm.formState.errors.customer?.name?.message}
+                </FieldError>
               </div>
               <div>
-                <label htmlFor="guest-phone" className="field-label">Телефон</label>
+                <label htmlFor="guest-phone" className="field-label">
+                  Телефон
+                </label>
                 <input
                   id="guest-phone"
                   type="tel"
@@ -411,15 +533,24 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   inputMode="tel"
                   className="field-control"
                   placeholder="+7 999 123-45-67"
-                  aria-invalid={Boolean(contactForm.formState.errors.customer?.phone)}
+                  aria-invalid={Boolean(
+                    contactForm.formState.errors.customer?.phone,
+                  )}
                   {...contactForm.register("customer.phone")}
                 />
-                <p className="mt-1.5 text-xs text-secondary">Введите номер с кодом страны. Проверим формат перед отправкой.</p>
-                <FieldError>{contactForm.formState.errors.customer?.phone?.message}</FieldError>
+                <p className="mt-1.5 text-xs text-secondary">
+                  Введите номер с кодом страны. Проверим формат перед отправкой.
+                </p>
+                <FieldError>
+                  {contactForm.formState.errors.customer?.phone?.message}
+                </FieldError>
               </div>
               <div>
                 <label htmlFor="booking-comment" className="field-label">
-                  Комментарий <span className="font-normal text-secondary">необязательно</span>
+                  Комментарий{" "}
+                  <span className="font-normal text-secondary">
+                    необязательно
+                  </span>
                 </label>
                 <textarea
                   id="booking-comment"
@@ -429,15 +560,23 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   placeholder="Пожелания к визиту"
                   {...contactForm.register("comment")}
                 />
-                <FieldError>{contactForm.formState.errors.comment?.message}</FieldError>
+                <FieldError>
+                  {contactForm.formState.errors.comment?.message}
+                </FieldError>
               </div>
             </div>
 
             <div className="mt-8 grid grid-cols-2 gap-3">
-              <button type="button" className="button-secondary" onClick={() => setStep("visit")}>
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => setStep("visit")}
+              >
                 Назад
               </button>
-              <button type="submit" className="button-primary">Проверить данные</button>
+              <button type="submit" className="button-primary">
+                Проверить данные
+              </button>
             </div>
           </form>
         )}
@@ -445,23 +584,42 @@ export function BookingForm({ restaurant }: BookingFormProps) {
         {step === "review" && reviewContact && (
           <div>
             <p className="eyebrow">Шаг 3 из 3</p>
-            <h2 id="booking-title" className="mt-2 font-serif text-3xl text-foreground">Проверьте заявку</h2>
-            <p className="mt-2 text-sm leading-6 text-secondary">Перед отправкой убедитесь, что всё указано верно.</p>
+            <h2
+              id="booking-title"
+              className="mt-2 font-serif text-3xl text-foreground"
+            >
+              Проверьте заявку
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-secondary">
+              Перед отправкой убедитесь, что всё указано верно.
+            </p>
 
             <dl className="mt-7 divide-y divide-border border-y border-border">
               <ReviewRow label="Дата" value={formatDate(date)} />
               <ReviewRow label="Время" value={selectedTime ?? ""} />
               <ReviewRow label="Гости" value={`${guestCount}`} />
               <ReviewRow label="Имя" value={reviewContact.customer.name} />
-              <ReviewRow label="Телефон" value={reviewContact.customer.normalizedPhone} />
-              {reviewContact.comment && <ReviewRow label="Комментарий" value={reviewContact.comment} />}
+              <ReviewRow
+                label="Телефон"
+                value={reviewContact.customer.normalizedPhone}
+              />
+              {reviewContact.comment && (
+                <ReviewRow label="Комментарий" value={reviewContact.comment} />
+              )}
             </dl>
 
             {submissionError && (
-              <div className="mt-5 border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+              <div
+                className="mt-5 border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+                role="alert"
+              >
                 <p>{submissionError.message}</p>
                 {submissionError.kind === "conflict" && (
-                  <button type="button" className="mt-2 font-semibold underline" onClick={() => void returnToAvailableTimes()}>
+                  <button
+                    type="button"
+                    className="mt-2 font-semibold underline"
+                    onClick={() => void returnToAvailableTimes()}
+                  >
                     Выбрать другое время
                   </button>
                 )}
@@ -469,14 +627,25 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             )}
 
             <p className="mt-5 text-xs leading-5 text-secondary">
-              После отправки заявка будет ожидать подтверждения сотрудником ресторана.
+              После отправки заявка будет ожидать подтверждения сотрудником
+              ресторана.
             </p>
 
             <div className="mt-7 grid grid-cols-2 gap-3">
-              <button type="button" className="button-secondary" onClick={() => setStep("contact")} disabled={bookingMutation.isPending}>
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => setStep("contact")}
+                disabled={bookingMutation.isPending}
+              >
                 Исправить
               </button>
-              <button type="button" className="button-primary" onClick={() => void handleReservationSubmit()} disabled={bookingMutation.isPending}>
+              <button
+                type="button"
+                className="button-primary"
+                onClick={() => void handleReservationSubmit()}
+                disabled={bookingMutation.isPending}
+              >
                 {bookingMutation.isPending ? "Отправляем…" : "Отправить заявку"}
               </button>
             </div>
@@ -491,7 +660,9 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-5 py-3.5 text-sm">
       <dt className="shrink-0 text-secondary">{label}</dt>
-      <dd className="max-w-[65%] text-right font-medium text-foreground">{value}</dd>
+      <dd className="max-w-[65%] text-right font-medium text-foreground">
+        {value}
+      </dd>
     </div>
   );
 }

@@ -13,10 +13,12 @@ describe("reservation schemas", () => {
 
   it("rejects invalid dates, non-integer guests, and extra fields", () => {
     expect(
-      availabilityQuerySchema.safeParse({ date: "2026-02-30", guests: "2" }).success,
+      availabilityQuerySchema.safeParse({ date: "2026-02-30", guests: "2" })
+        .success,
     ).toBe(false);
     expect(
-      availabilityQuerySchema.safeParse({ date: "2026-11-02", guests: "1.5" }).success,
+      availabilityQuerySchema.safeParse({ date: "2026-11-02", guests: "1.5" })
+        .success,
     ).toBe(false);
     expect(
       availabilityQuerySchema.safeParse({

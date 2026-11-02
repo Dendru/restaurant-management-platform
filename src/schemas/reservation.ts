@@ -19,12 +19,23 @@ const timeSchema = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Время должно быть в формате HH:mm");
 
-const guestCountSchema = z.number().int().positive("Количество гостей должно быть положительным целым числом");
+const guestCountSchema = z
+  .number()
+  .int()
+  .positive("Количество гостей должно быть положительным целым числом");
 
 export const customerSchema = z
   .object({
-    name: z.string().trim().min(2, "Укажите имя гостя").max(100, "Имя слишком длинное"),
-    phone: z.string().trim().min(7, "Укажите корректный телефон").max(32, "Телефон слишком длинный"),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Укажите имя гостя")
+      .max(100, "Имя слишком длинное"),
+    phone: z
+      .string()
+      .trim()
+      .min(7, "Укажите корректный телефон")
+      .max(32, "Телефон слишком длинный"),
   })
   .strict()
   .transform((customer, context) => {
@@ -64,7 +75,10 @@ export const availabilityQuerySchema = z
     date: dateSchema,
     guests: z
       .string()
-      .regex(/^[1-9]\d*$/, "Количество гостей должно быть положительным целым числом")
+      .regex(
+        /^[1-9]\d*$/,
+        "Количество гостей должно быть положительным целым числом",
+      )
       .transform(Number)
       .pipe(guestCountSchema),
   })

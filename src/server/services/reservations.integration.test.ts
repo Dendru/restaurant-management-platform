@@ -15,7 +15,9 @@ const phones = ["+7 916 123-45-67", "+7 916 123-45-68"];
 const normalizedPhones = ["+79161234567", "+79161234568"];
 
 async function removeFixture() {
-  await prisma.reservation.deleteMany({ where: { restaurantId: fixtureRestaurantId } });
+  await prisma.reservation.deleteMany({
+    where: { restaurantId: fixtureRestaurantId },
+  });
   await prisma.customer.deleteMany({
     where: { normalizedPhone: { in: normalizedPhones } },
   });
@@ -45,7 +47,11 @@ integrationDescribe("reservation concurrency integration", () => {
       },
     });
     await prisma.zone.create({
-      data: { id: fixtureZoneId, name: "Concurrency test", restaurantId: fixtureRestaurantId },
+      data: {
+        id: fixtureZoneId,
+        name: "Concurrency test",
+        restaurantId: fixtureRestaurantId,
+      },
     });
     await prisma.table.create({
       data: {
@@ -68,7 +74,9 @@ integrationDescribe("reservation concurrency integration", () => {
   });
 
   it("allows only one of two concurrent requests to take the same table", async () => {
-    const tomorrow = Temporal.Now.plainDateISO("UTC").add({ days: 1 }).toString();
+    const tomorrow = Temporal.Now.plainDateISO("UTC")
+      .add({ days: 1 })
+      .toString();
     const requests = phones.map((phone, index) =>
       createReservation(
         createReservationSchema.parse({
@@ -89,6 +97,10 @@ integrationDescribe("reservation concurrency integration", () => {
     expect(rejected[0]).toMatchObject({
       reason: { code: "BOOKING_CONFLICT", status: 409 },
     });
-    expect(await prisma.reservation.count({ where: { restaurantId: fixtureRestaurantId } })).toBe(1);
+    expect(
+      await prisma.reservation.count({
+        where: { restaurantId: fixtureRestaurantId },
+      }),
+    ).toBe(1);
   });
 });

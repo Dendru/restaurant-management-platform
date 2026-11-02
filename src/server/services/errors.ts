@@ -6,7 +6,11 @@ export type ServiceErrorCode =
   | "INVALID_LOCAL_TIME"
   | "OUTSIDE_OPENING_HOURS"
   | "NO_TABLE_AVAILABLE"
-  | "BOOKING_CONFLICT";
+  | "BOOKING_CONFLICT"
+  | "AUTH_INVALID_CREDENTIALS"
+  | "AUTH_REQUIRED"
+  | "AUTH_RATE_LIMITED"
+  | "CSRF_REJECTED";
 
 export class ServiceError extends Error {
   constructor(

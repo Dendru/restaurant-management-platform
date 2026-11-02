@@ -1,0 +1,42 @@
+import { apiClient } from "@/lib/api-client";
+import type { ApiResponse } from "@/types/api";
+
+export interface AuthenticatedStaff {
+  id: string;
+  email: string;
+}
+
+export async function loginStaff(credentials: {
+  email: string;
+  password: string;
+}) {
+  const response = await apiClient.post<
+    ApiResponse<{ user: AuthenticatedStaff }>
+  >("/auth/login", credentials);
+
+  if (!response.data.success) {
+    throw new Error(response.data.error.message);
+  }
+
+  return response.data.data.user;
+}
+
+export async function logoutStaff(): Promise<void> {
+  const response =
+    await apiClient.post<ApiResponse<{ loggedOut: true }>>("/auth/logout");
+
+  if (!response.data.success) {
+    throw new Error(response.data.error.message);
+  }
+}
+
+export async function getCurrentStaff(): Promise<AuthenticatedStaff> {
+  const response =
+    await apiClient.get<ApiResponse<{ user: AuthenticatedStaff }>>("/auth/me");
+
+  if (!response.data.success) {
+    throw new Error(response.data.error.message);
+  }
+
+  return response.data.data.user;
+}

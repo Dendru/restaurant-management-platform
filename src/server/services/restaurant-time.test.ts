@@ -21,7 +21,9 @@ describe("restaurant time windows", () => {
 
     expect(windows[0].time).toBe("10:00");
     expect(windows.at(-1)?.time).toBe("21:00");
-    expect(windows.at(-1)?.endsAt.toISOString()).toBe("2026-11-02T20:00:00.000Z");
+    expect(windows.at(-1)?.endsAt.toISOString()).toBe(
+      "2026-11-02T20:00:00.000Z",
+    );
   });
 
   it("supports opening hours that pass midnight", () => {
@@ -59,7 +61,9 @@ describe("restaurant time windows", () => {
     );
 
     expect(windows.map(({ time }) => time)).not.toContain("01:30");
-    expect(getLocalDateTimeInstant("2026-03-29", "01:30", "Europe/London")).toBeUndefined();
+    expect(
+      getLocalDateTimeInstant("2026-03-29", "01:30", "Europe/London"),
+    ).toBeUndefined();
   });
 
   it("rejects ambiguous local slots during the autumn DST transition", () => {
@@ -75,13 +79,19 @@ describe("restaurant time windows", () => {
     );
 
     expect(windows.map(({ time }) => time)).not.toContain("01:30");
-    expect(getLocalDateTimeInstant("2026-10-25", "01:30", "Europe/London")).toBeUndefined();
+    expect(
+      getLocalDateTimeInstant("2026-10-25", "01:30", "Europe/London"),
+    ).toBeUndefined();
   });
 
   it("compares the requested day in the restaurant timezone", () => {
     const now = Temporal.Instant.from("2026-11-02T01:00:00Z");
 
-    expect(isDateInRestaurantPast("2026-11-01", "Europe/Moscow", now)).toBe(true);
-    expect(isDateInRestaurantPast("2026-11-02", "Europe/Moscow", now)).toBe(false);
+    expect(isDateInRestaurantPast("2026-11-01", "Europe/Moscow", now)).toBe(
+      true,
+    );
+    expect(isDateInRestaurantPast("2026-11-02", "Europe/Moscow", now)).toBe(
+      false,
+    );
   });
 });

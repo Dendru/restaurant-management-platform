@@ -45,14 +45,18 @@ export interface AvailabilityResult {
 }
 
 export function isBlockingReservation(status: ReservationStatus): boolean {
-  return BLOCKING_STATUSES.includes(status as (typeof BLOCKING_STATUSES)[number]);
+  return BLOCKING_STATUSES.includes(
+    status as (typeof BLOCKING_STATUSES)[number],
+  );
 }
 
 export function intervalsOverlap(
   existing: Pick<ReservationWindow, "startsAt" | "endsAt">,
   requested: Pick<TimeWindow, "startsAt" | "endsAt">,
 ): boolean {
-  return existing.startsAt < requested.endsAt && existing.endsAt > requested.startsAt;
+  return (
+    existing.startsAt < requested.endsAt && existing.endsAt > requested.startsAt
+  );
 }
 
 export function hasAvailableTable(
@@ -85,7 +89,11 @@ function dateWindows(
   now: Temporal.Instant,
 ): TimeWindow[] {
   if (isDateInRestaurantPast(date, restaurant.timezone, now)) {
-    throw new ServiceError("DATE_IN_PAST", "Нельзя проверить доступность за прошедшую дату", 400);
+    throw new ServiceError(
+      "DATE_IN_PAST",
+      "Нельзя проверить доступность за прошедшую дату",
+      400,
+    );
   }
 
   return getDailyTimeWindows(restaurant, date).filter(
@@ -146,7 +154,9 @@ export async function getAvailability(
     date: query.date,
     guestCount: query.guests,
     slots: windows
-      .filter((window) => hasAvailableTable(tables, reservations, window, query.guests))
+      .filter((window) =>
+        hasAvailableTable(tables, reservations, window, query.guests),
+      )
       .map(({ time }) => ({ time })),
   };
 }

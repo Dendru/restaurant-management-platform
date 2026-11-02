@@ -4,9 +4,9 @@
 
 ## Статус
 
-- Текущий этап: **3 завершён — публичное бронирование**
+- Текущий этап: **4.1 завершён — авторизация сотрудников**
 - Следующий этап: **4 — административная панель**
-- Авторизация админки: запланирована на этап 6, обязательна до завершения проекта
+- Авторизация реализована до начала UI админки; регистрация и восстановление пароля не входят в этот этап.
 
 ## Продукт
 
@@ -25,11 +25,11 @@
 - Prisma 7.10.1 + `@prisma/adapter-pg` + PostgreSQL 14; локальная база `tablehouse`
 - `dotenv` — явная загрузка `.env` конфигурацией Prisma CLI
 - Prisma Client сгенерирован в `src/generated/prisma`; singleton-модуль — `src/lib/prisma.ts`
-- `bcryptjs` для bcrypt-хеширования seed-пароля; `tsx` для TypeScript seed
+- `bcryptjs` для bcrypt-хеширования паролей; `iron-session` для encrypted stateless cookie sessions; `tsx` для TypeScript seed
 - `@js-temporal/polyfill` для явной timezone/DST арифметики; `libphonenumber-js` для проверки и нормализации номеров
 - Vitest 5 + React Testing Library
 - Zustand не используем, пока не появится обоснованная клиентская глобальность
-- `bcryptjs` используется для хеширования seed-пароля; авторизация запланирована на этап 6
+- `SESSION_SECRET` хранится только в локальном `.env`, не в репозитории и не в клиенте; длина не менее 32 символов.
 
 ## Принятые решения
 
@@ -85,6 +85,20 @@
 - Поля Restaurant не содержат адреса или описания, поэтому интерфейс не выдумывает их и показывает только название и фактические часы работы.
 - UI проверен в браузере на 375 и 1280 px; горизонтального переполнения не обнаружено. Полный browser flow с реальным GET/POST выполнен на `tablehouse_test`; запись тестового гостя после проверки удалена.
 
+### Авторизация этапа 4.1
+
+- Добавлена страница `/admin/login`; при уже действительной сессии SSR перенаправляет сотрудника на безопасный `returnTo`.
+- API: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`. Ответы используют общий API envelope; наружу возвращаются только `id` и `email`.
+- Login валидируется `loginSchema`; email нормализуется в lowercase, пароль проверяется `bcryptjs.compare`. Для неизвестного email выполняется dummy bcrypt compare, а ответ совпадает с неверным паролем.
+- Сессии реализованы `iron-session@9.0.1`: cookie содержит только `staffUserId`, зашифрована/подписана библиотекой, HttpOnly, SameSite=Lax, Path=/, TTL 8 часов, Secure в production.
+- `SESSION_SECRET` обязателен, минимум 32 символа. Локальное значение хранится в ignored `.env`; `.env.example` в проекте отсутствует, поэтому инструкция дана в README.
+- POST login/logout проверяют same-origin Origin/Referer; в production разрешён только HTTPS origin. API guard повторно проверяет сотрудника по БД перед каждым защищённым запросом.
+- `src/server/auth/guards.ts`: `requireAdminPage(context)` для `getServerSideProps` и `withAdminApiAuth(handler)` для будущих административных API. Внешние/не-admin redirect targets отклоняются.
+- Rate limit: максимум 5 неуспешных попыток на адрес/email и 20 на адрес в 15 минут; ключи хешируются перед хранением в памяти.
+- Ограничения: rate limiter process-local и сбрасывается при рестарте/не разделяется между несколькими инстансами; для горизонтального production deployment потребуется общий store. Stateless cookie нельзя немедленно отозвать после копирования; аккаунт проверяется по БД при каждом запросе, cookie истекает через 8 часов.
+- Первого сотрудника создаёт существующий seed только при заданном `SEED_STAFF_PASSWORD` (16–128 символов). Повторный запуск не меняет hash, если переменная не задана или пароль уже совпадает. Явно заданный новый пароль ротирует hash.
+- Prisma schema/migrations не менялись.
+
 ### Бронирование
 
 - Публичное создание ставит статус `PENDING`
@@ -99,7 +113,7 @@
 - Проверки алгоритмов, Zod и API работают без БД; добавлен интеграционный тест конкурентных запросов, запускаемый только с отдельной `TEST_DATABASE_URL`.
 - Vitest загружает env конфигурацию программно и отказывает до запуска, если `TEST_DATABASE_URL` не указывает ровно на `tablehouse_test`.
 - Конкурентный integration test выполняется повторно: одновременно отправляются 2 брони на один стол; одна создаётся, другая получает ожидаемый `BOOKING_CONFLICT`.
-- Последний локальный прогон: 31 тест пройден, 0 пропущено.
+- Последний локальный прогон: 68 тестов пройдено, 0 пропущено.
 
 ## Этап 0
 
@@ -122,7 +136,7 @@
 5. **`vite-tsconfig-paths` не используем.** Тянет deprecated `tsconfck`. Алиас `@` задан в `vitest.config.ts`.
 6. **`@hookform/resolvers`.** В ТЗ не было, но это стандартный адаптер RHF + Zod; без него схемы пришлось бы дублировать вручную.
 7. **Zustand не установлен** — по плану не нужен.
-8. **npm audit сообщает 19 уязвимостей** в дереве зависимостей (16 moderate, 3 high). Автоматический `npm audit fix` не запускали, чтобы не менять версии за рамками этапа.
+8. **Первоначальный npm audit** сообщал 19 уязвимостей (16 moderate, 3 high); 3 high устранены обновлением Prisma на этапе 2.5, 16 moderate в dev tooling пока остаются. `npm audit fix --force` не запускали.
 
 ## Этап 1 — PostgreSQL и Prisma
 
@@ -195,7 +209,13 @@
 - Последний полный `npm test`: 41 тест пройден, 0 пропущено, включая backend concurrency integration test.
 - `npm run typecheck`, `npm run lint`, `npm run build` — пройдены.
 
+### Проверки этапа 4.1
+
+- Auth tests покрывают login success/invalid credentials, неизвестного сотрудника, email validation, cookie flags/TTL, session lookup/stale session, logout, login rate limits, safe redirects, GSSP/API guards, CSRF, HTTP 400/401/403/429 и UI redirect/error states.
+- HTTP smoke flow с локальной тестовой учётной записью: login 200, `/me` возвращает только identity, logout 200 и удаляющий cookie, `/me` без cookie возвращает 401; ответ не содержит `passwordHash`.
+- Последний полный `npm test`: 68 тестов пройдено, 0 пропущено.
+- `npx prisma validate`, `npm run typecheck`, `npm run lint`, `npm test` и `npm run build` — проверены для этапа 4.1.
+
 ## Следующие этапы
 
 - Административная панель.
-- Авторизация сотрудников (запланирована на этап 6).
