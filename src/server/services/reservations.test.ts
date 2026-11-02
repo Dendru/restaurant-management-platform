@@ -7,6 +7,8 @@ import {
 } from "@/server/services/reservations";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
 const now = Temporal.Instant.from("2026-11-01T08:00:00Z");
 const restaurant = {
   id: "restaurant-1",

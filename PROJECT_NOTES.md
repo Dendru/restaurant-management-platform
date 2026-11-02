@@ -4,7 +4,7 @@
 
 ## Статус
 
-- Текущий этап: **2 завершён — backend бронирований**
+- Текущий этап: **2.5 завершён — обновление Prisma и аудит зависимостей**
 - Следующий этап: **3 — интерфейсы публичного бронирования и админки**
 - Авторизация админки: запланирована на этап 6, обязательна до завершения проекта
 
@@ -22,7 +22,8 @@
 - Tailwind CSS v4 (`@import "tailwindcss"`, токены через `@theme`)
 - Axios, TanStack Query, React Hook Form, Zod, `@hookform/resolvers`
 - Recharts — графики дашборда (этап 4)
-- Prisma 6.19.3 + PostgreSQL 14; локальная база `tablehouse`
+- Prisma 7.10.1 + `@prisma/adapter-pg` + PostgreSQL 14; локальная база `tablehouse`
+- `dotenv` — явная загрузка `.env` конфигурацией Prisma CLI
 - Prisma Client сгенерирован в `src/generated/prisma`; singleton-модуль — `src/lib/prisma.ts`
 - `bcryptjs` для bcrypt-хеширования seed-пароля; `tsx` для TypeScript seed
 - `@js-temporal/polyfill` для явной timezone/DST арифметики; `libphonenumber-js` для проверки и нормализации номеров
@@ -140,12 +141,32 @@
 - Подключение подтверждено применением миграции и запросами через Prisma Client.
 - `npm run typecheck`, `npm run lint`, `npm test` (2 теста), `npm run build` — пройдены.
 
-## Аудит зависимостей этапа 2
+## Аудит зависимостей этапа 2.5
 
-- `npm audit`: 19 findings — 3 high через `prisma@6.19.3 → @prisma/config@6.19.3 → deepmerge-ts@7.1.5`; 16 moderate через `minimatch` и ESLint/TypeScript-ESLint tooling.
-- Prisma CLI — `devDependency`, но помечен lockfile как `devOptional` из-за optional peer `@prisma/client`; поэтому `npm audit --omit=dev` также показывает 3 high. Production-only audit не сообщает moderate findings.
-- `npm audit fix --dry-run` не нашёл нефорсированного remediation. Предлагаемые force-обновления переводят Prisma на 7.x и ESLint на 4.x, поэтому исправления не применялись.
-- Уязвимости пока не устранены. Риск minimatch находится в инструментах разработки; high chain связана с Prisma config/CLI и не вызывается endpoint-кодом. Обновление Prisma в рамках согласованного major 6 не предлагает исправления.
+- Исходный `npm audit`: 19 findings, включая 3 high по цепочке `prisma@6.19.3 → @prisma/config@6.19.3 → deepmerge-ts@7.1.5` и 16 moderate по цепочкам ESLint/TypeScript-ESLint → `minimatch`.
+- Prisma CLI была `devOptional` из-за optional peer `@prisma/client`, поэтому npm также включал Prisma config chain в `npm audit --omit=dev`.
+- Prisma и `@prisma/client` обновлены до стабильной 7.10.1; добавлен `@prisma/adapter-pg`. High findings устранены.
+- Финальный `npm audit --json`: 16 moderate, 0 high, 0 critical. Все оставшиеся findings относятся к development tooling. Production-only audit по приложению не показывает уязвимостей.
+- Последние совместимые ESLint 9 (`9.39.5`), `eslint-config-next` для Next 16 (`16.4.3`) и TypeScript-ESLint (`8.72.1`) уже установлены. ESLint 10 сейчас несовместим с peer range `eslint-plugin-react@7.37.5`.
+- `minimatch` advisory `GHSA-g3hv-75wg-m249` затрагивает установленный `minimatch@3.1.5` и вложенный `@typescript-eslint/typescript-estree/node_modules/minimatch@10.2.6`; обе версии ниже исправленной `11.0.1`. npm относит к 16 moderate affected records также `eslint`, `eslint-config-next`, `typescript-eslint`, `@next/eslint-plugin-next`, `@eslint-community/eslint-utils`, `@eslint/config-array`, `@eslint/eslintrc`, `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser`, `@typescript-eslint/type-utils`, `@typescript-eslint/typescript-estree`, `@typescript-eslint/utils`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y` и `eslint-plugin-react`.
+- Исправленная `minimatch` 11 меняет major API; потребители запрашивают ветки 3.x или 10.x. ESLint 10 также несовместим с текущим peer range `eslint-plugin-react@7.37.5`. `npm audit fix --dry-run` показывает downgrade до ESLint 4 как remedy. Overrides и `npm audit fix --force` не применялись.
+
+## Этап 2.5 — Prisma 7
+
+- Prisma CLI и Client закреплены на 7.10.1; Prisma 8 RC не устанавливался.
+- Используется уже существовавший `prisma-client` generator и output `src/generated/prisma`; datasource URL хранится в `prisma.config.ts`, `engine: "classic"` удалён как неподдерживаемый в v7.
+- Добавлен общий `createPrismaClient()` с `PrismaPg`; pool limits/timeouts заданы явно. App singleton и seed используют общий helper.
+- Package переведён в ESM (`"type": "module"`); `dotenv` объявлен прямой dev dependency.
+- Prisma 7 больше не запускает generate автоматически при migrate; после изменения схемы запускать `npm run db:generate` отдельно.
+- Seed использует no-op update для существующих записей. Даты бронирований задаются относительно даты первого seed; для первичного заполнения доступен `SEED_BASE_DATE`.
+- Перед обновлением сохранены counts и SHA-256 snapshots таблиц; после обновления counts совпали, повторный seed не изменил snapshots. Миграции не пересоздавались; `migrate status` подтверждает обе миграции.
+
+### Проверки этапа 2.5
+
+- `npm install` — завершилась успешно; manifest и lockfile синхронизированы.
+- `npx prisma validate`, `npm run db:generate`, `npx prisma migrate status`, `npm run db:seed` — пройдены; 2 миграции синхронизированы, counts seed не изменились после повторного запуска.
+- `npm run typecheck`, `npm run lint`, `npm test` (30 passed, 1 gated integration skipped), `npm run build` — пройдены.
+- `npm audit --json` — 16 moderate, 0 high, 0 critical; `npm audit --omit=dev` — 0 production findings.
 
 ## Следующие этапы
 

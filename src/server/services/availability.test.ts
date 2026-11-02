@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ReservationStatus } from "@/generated/prisma/client";
 import { getAvailability, hasAvailableTable, intervalsOverlap } from "@/server/services/availability";
 
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
 const now = Temporal.Instant.from("2026-11-01T08:00:00Z");
 const query = { date: "2026-11-02", guests: 2 };
 const restaurant = {

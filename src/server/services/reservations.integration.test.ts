@@ -2,12 +2,12 @@
 import { randomUUID } from "node:crypto";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { prisma } from "@/lib/prisma";
 import { createReservationSchema } from "@/schemas/reservation";
-import { createReservation } from "@/server/services/reservations";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const integrationDescribe = testDatabaseUrl ? describe : describe.skip;
+let prisma: typeof import("@/lib/prisma").prisma;
+let createReservation: typeof import("@/server/services/reservations").createReservation;
 const fixtureRestaurantId = "00000000-0000-4000-8000-000000000099";
 const fixtureZoneId = "00000000-0000-4000-8000-000000000098";
 const fixtureTableId = "00000000-0000-4000-8000-000000000097";
@@ -26,6 +26,13 @@ async function removeFixture() {
 
 integrationDescribe("reservation concurrency integration", () => {
   beforeAll(async () => {
+    const [prismaModule, reservationService] = await Promise.all([
+      import("@/lib/prisma"),
+      import("@/server/services/reservations"),
+    ]);
+    prisma = prismaModule.prisma;
+    createReservation = reservationService.createReservation;
+
     await removeFixture();
     await prisma.restaurant.create({
       data: {
@@ -52,6 +59,10 @@ integrationDescribe("reservation concurrency integration", () => {
   });
 
   afterAll(async () => {
+    if (!prisma) {
+      return;
+    }
+
     await removeFixture();
     await prisma.$disconnect();
   });

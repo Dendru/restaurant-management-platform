@@ -1,7 +1,7 @@
 import { hash } from "bcryptjs";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { createPrismaClient } from "../src/lib/create-prisma-client";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const idPrefix = "00000000-0000-4000-8000-";
 const restaurantId = `${idPrefix}000000000001`;
 
@@ -89,15 +89,7 @@ async function main() {
       timezone: "Europe/Moscow",
       isActive: true,
     },
-    update: {
-      name: "Tablehouse Demo",
-      openTime: "10:00",
-      closeTime: "23:00",
-      slotIntervalMinutes: 30,
-      defaultDurationMinutes: 120,
-      timezone: "Europe/Moscow",
-      isActive: true,
-    },
+    update: {},
   });
 
   for (const zone of zoneDefinitions) {
@@ -108,11 +100,7 @@ async function main() {
         name: zone.name,
         restaurantId,
       },
-      update: {
-        name: zone.name,
-        restaurantId,
-        isActive: true,
-      },
+      update: {},
     });
   }
 
@@ -120,7 +108,7 @@ async function main() {
     await prisma.table.upsert({
       where: { id: table.id },
       create: table,
-      update: table,
+      update: {},
     });
   }
 
@@ -133,15 +121,18 @@ async function main() {
         phone,
         normalizedPhone: phone.replace(/\D/g, "").replace(/^8/, "7"),
       },
-      update: {
-        name,
-        phone,
-        normalizedPhone: phone.replace(/\D/g, "").replace(/^8/, "7"),
-      },
+      update: {},
     });
   }
 
-  const startOfToday = new Date();
+  const startOfToday = process.env.SEED_BASE_DATE
+    ? new Date(`${process.env.SEED_BASE_DATE}T00:00:00.000Z`)
+    : new Date();
+
+  if (Number.isNaN(startOfToday.getTime())) {
+    throw new Error("SEED_BASE_DATE must be a valid YYYY-MM-DD date.");
+  }
+
   startOfToday.setUTCHours(0, 0, 0, 0);
 
   for (const [index, daysOffset] of daysFromToday.entries()) {
@@ -167,7 +158,7 @@ async function main() {
     await prisma.reservation.upsert({
       where: { confirmationCode: reservation.confirmationCode },
       create: reservation,
-      update: reservation,
+      update: {},
     });
   }
 
@@ -181,7 +172,7 @@ async function main() {
       email: "manager@tablehouse.test",
       passwordHash,
     },
-    update: { passwordHash },
+    update: {},
   });
 
   const [restaurants, zones, tables, customers, reservations, staffUsers] =

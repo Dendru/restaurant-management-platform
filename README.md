@@ -8,7 +8,7 @@
 
 - Next.js 16.4.3 (Pages Router), React 19.3.0, TypeScript 5.9.3
 - Tailwind CSS 4.3.3 с `@tailwindcss/turbopack`
-- Prisma 6.19.3 и PostgreSQL 14; модели, миграции и повторяемый seed
+- Prisma 7.10.1, `@prisma/adapter-pg` и PostgreSQL 14; модели, миграции и повторяемый seed
 - Axios 1.21.0, TanStack Query 5.105.0, React Hook Form 7.91.0, Zod 4.6.7 и `@hookform/resolvers` 7.0.1
 - `@js-temporal/polyfill` для вычислений в часовом поясе ресторана и `libphonenumber-js` для нормализации телефонов
 - Recharts 3.10.1
@@ -42,7 +42,9 @@ npm run build
 ```
 
 `db:migrate` применяет локальные миграции и создаёт новую при изменении схемы;
-для production используется `npm run db:deploy`. Seed можно запускать повторно.
+после изменения схемы отдельно выполните `npm run db:generate`, так как Prisma 7
+не генерирует клиент автоматически при миграции. Для production используется
+`npm run db:deploy`. Seed можно запускать повторно, существующие записи не обновляются.
 Тестовый сотрудник: `manager@tablehouse.test`; пароль хранится в БД только как
 bcrypt-хеш. Для локального seed его можно задать переменной `SEED_STAFF_PASSWORD`.
 
