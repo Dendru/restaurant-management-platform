@@ -52,4 +52,5 @@ bcrypt-хеш. Для локального seed его можно задать �
 
 - `GET /api/availability?date=YYYY-MM-DD&guests=2` — доступные локальные слоты.
 - `POST /api/reservations` — создание бронирования с клиентом, датой, временем и количеством гостей.
-- Интеграционный тест конкурентных броней запускается только при заданном `TEST_DATABASE_URL`; он запрещает базу с именем `tablehouse`.
+- Интеграционные тесты используют отдельную PostgreSQL `tablehouse_test` через `TEST_DATABASE_URL`.
+- Проверить/применить существующие миграции тестовой БД: `npm run db:test:status` и `npm run db:test:deploy`. Эти команды отклонят URL, если он не указывает ровно на `tablehouse_test`.

@@ -21,7 +21,7 @@ const timeSchema = z
 
 const guestCountSchema = z.number().int().positive("Количество гостей должно быть положительным целым числом");
 
-const customerSchema = z
+export const customerSchema = z
   .object({
     name: z.string().trim().min(2, "Укажите имя гостя").max(100, "Имя слишком длинное"),
     phone: z.string().trim().min(7, "Укажите корректный телефон").max(32, "Телефон слишком длинный"),
@@ -46,6 +46,19 @@ const customerSchema = z
     };
   });
 
+export const reservationCommentSchema = z
+  .string()
+  .trim()
+  .max(500, "Комментарий слишком длинный")
+  .optional();
+
+export const reservationContactSchema = z
+  .object({
+    customer: customerSchema,
+    comment: reservationCommentSchema,
+  })
+  .strict();
+
 export const availabilityQuerySchema = z
   .object({
     date: dateSchema,
@@ -63,7 +76,7 @@ export const createReservationSchema = z
     time: timeSchema,
     guestCount: guestCountSchema,
     customer: customerSchema,
-    comment: z.string().trim().max(500, "Комментарий слишком длинный").optional(),
+    comment: reservationCommentSchema,
   })
   .strict()
   .transform((reservation) => ({
@@ -72,4 +85,7 @@ export const createReservationSchema = z
   }));
 
 export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
+export type ReservationContactInput = z.input<typeof reservationContactSchema>;
+export type ReservationContact = z.infer<typeof reservationContactSchema>;
+export type CreateReservationRequest = z.input<typeof createReservationSchema>;
 export type CreateReservationInput = z.infer<typeof createReservationSchema>;

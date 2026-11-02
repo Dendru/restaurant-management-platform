@@ -1,3 +1,4 @@
+import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
@@ -10,8 +11,8 @@ if (testDatabaseUrl) {
   const testDatabase = new URL(testDatabaseUrl);
   const databaseName = decodeURIComponent(testDatabase.pathname.slice(1)).toLowerCase();
 
-  if (!/^postgres(?:ql)?:$/.test(testDatabase.protocol) || databaseName === "tablehouse") {
-    throw new Error("TEST_DATABASE_URL must point to an isolated PostgreSQL database, not tablehouse.");
+  if (!/^postgres(?:ql)?:$/.test(testDatabase.protocol) || databaseName !== "tablehouse_test") {
+    throw new Error("TEST_DATABASE_URL must point specifically to the PostgreSQL database tablehouse_test.");
   }
 }
 

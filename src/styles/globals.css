@@ -6,6 +6,8 @@
   --primary: #c8963e;
   --secondary: #777777;
   --border: #e8e6e1;
+  --surface: #ffffff;
+  --danger: #a63d35;
 }
 
 @theme inline {
@@ -15,10 +17,142 @@
   --color-secondary: var(--secondary);
   --color-border: var(--border);
   --font-sans: var(--font-inter);
+  --font-serif: var(--font-playfair), Georgia, serif;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
+  background-image: linear-gradient(90deg, rgb(200 150 62 / 2%) 1px, transparent 1px);
+  background-size: 64px 64px;
   color: var(--foreground);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans), sans-serif;
+}
+
+.booking-panel {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgb(26 26 26 / 5%);
+}
+
+.eyebrow {
+  color: var(--primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field-control {
+  width: 100%;
+  min-height: 2.875rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 0.625rem 0.75rem;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.field-control::placeholder {
+  color: #85827c;
+}
+
+.field-control:focus-visible,
+.slot-button:focus-visible,
+.button-primary:focus-visible,
+.button-secondary:focus-visible {
+  outline: 3px solid rgb(200 150 62 / 38%);
+  outline-offset: 2px;
+}
+
+.field-control[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.button-primary,
+.button-secondary {
+  display: inline-flex;
+  min-height: 2.875rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0.7rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.button-primary {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.button-primary:hover:not(:disabled) {
+  background: #ad7f31;
+}
+
+.button-primary:disabled {
+  cursor: not-allowed;
+  background: #c9c4ba;
+}
+
+.button-secondary {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+.button-secondary:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: #fdfbf7;
+}
+
+.button-secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.slot-button {
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.slot-button:hover {
+  border-color: var(--primary);
+}
+
+.slot-button-selected {
+  border-color: var(--primary);
+  background: #fbf5e9;
+  color: #815d20;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

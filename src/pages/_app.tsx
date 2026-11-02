@@ -1,13 +1,18 @@
 import "@/styles/globals.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { AppProps } from "next/app";
-import { Inter } from "next/font/google";
+import { Inter, Playfair_Display } from "next/font/google";
 import { useState } from "react";
 import { createQueryClient } from "@/lib/query-client";
 
-const inter = Inter({
+const sans = Inter({
   subsets: ["latin", "cyrillic"],
   variable: "--font-inter",
+});
+
+const serif = Playfair_Display({
+  subsets: ["latin"],
+  variable: "--font-playfair",
 });
 
 export default function App({ Component, pageProps }: AppProps) {
@@ -15,7 +20,7 @@ export default function App({ Component, pageProps }: AppProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className={`${inter.variable} font-sans`}>
+      <div className={`${sans.variable} ${serif.variable} font-sans`}>
         <Component {...pageProps} />
       </div>
     </QueryClientProvider>

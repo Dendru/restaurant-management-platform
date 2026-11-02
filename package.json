@@ -14,7 +14,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:test:status": "prisma migrate status --config prisma.test.config.ts",
+    "db:test:deploy": "prisma migrate deploy --config prisma.test.config.ts"
   },
   "engines": {
     "node": ">=22.12.0"
