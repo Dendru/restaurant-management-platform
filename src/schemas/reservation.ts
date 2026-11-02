@@ -1,0 +1,75 @@
+import { parsePhoneNumberFromString } from "libphonenumber-js";
+import { z } from "zod";
+
+const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+
+    return (
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    );
+  }, "Указана некорректная дата");
+
+const timeSchema = z
+  .string()
+  .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Время должно быть в формате HH:mm");
+
+const guestCountSchema = z.number().int().positive("Количество гостей должно быть положительным целым числом");
+
+const customerSchema = z
+  .object({
+    name: z.string().trim().min(2, "Укажите имя гостя").max(100, "Имя слишком длинное"),
+    phone: z.string().trim().min(7, "Укажите корректный телефон").max(32, "Телефон слишком длинный"),
+  })
+  .strict()
+  .transform((customer, context) => {
+    const parsedPhone = parsePhoneNumberFromString(customer.phone, "RU");
+
+    if (!parsedPhone?.isValid()) {
+      context.addIssue({
+        code: "custom",
+        path: ["phone"],
+        message: "Укажите корректный номер телефона",
+      });
+      return z.NEVER;
+    }
+
+    return {
+      name: customer.name,
+      phone: customer.phone,
+      normalizedPhone: parsedPhone.number,
+    };
+  });
+
+export const availabilityQuerySchema = z
+  .object({
+    date: dateSchema,
+    guests: z
+      .string()
+      .regex(/^[1-9]\d*$/, "Количество гостей должно быть положительным целым числом")
+      .transform(Number)
+      .pipe(guestCountSchema),
+  })
+  .strict();
+
+export const createReservationSchema = z
+  .object({
+    date: dateSchema,
+    time: timeSchema,
+    guestCount: guestCountSchema,
+    customer: customerSchema,
+    comment: z.string().trim().max(500, "Комментарий слишком длинный").optional(),
+  })
+  .strict()
+  .transform((reservation) => ({
+    ...reservation,
+    comment: reservation.comment || undefined,
+  }));
+
+export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
+export type CreateReservationInput = z.infer<typeof createReservationSchema>;

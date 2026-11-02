@@ -1,0 +1,53 @@
+# Tablehouse — Restaurant Management Platform
+
+Учебное SaaS-приложение для управления ресторанными бронированиями: публичный приём броней, схема зала, столы, зоны и аналитика загрузки.
+
+Подробные архитектурные решения и статус этапов — в [PROJECT_NOTES.md](./PROJECT_NOTES.md).
+
+## Стек
+
+- Next.js 16.4.3 (Pages Router), React 19.3.0, TypeScript 5.9.3
+- Tailwind CSS 4.3.3 с `@tailwindcss/turbopack`
+- Prisma 6.19.3 и PostgreSQL 14; модели, миграции и повторяемый seed
+- Axios 1.21.0, TanStack Query 5.105.0, React Hook Form 7.91.0, Zod 4.6.7 и `@hookform/resolvers` 7.0.1
+- `@js-temporal/polyfill` для вычислений в часовом поясе ресторана и `libphonenumber-js` для нормализации телефонов
+- Recharts 3.10.1
+- Vitest 5.0.5, React Testing Library, ESLint 9.39.5
+
+## Требования
+
+- Node.js 22.12.0 или новее
+- Локальный PostgreSQL 14 и созданная база `tablehouse`
+- `DATABASE_URL` в локальном `.env` указывает на эту базу
+
+## Установка и запуск
+
+```bash
+npm install
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Приложение: [http://localhost:3000](http://localhost:3000)
+
+## Проверки
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+`db:migrate` применяет локальные миграции и создаёт новую при изменении схемы;
+для production используется `npm run db:deploy`. Seed можно запускать повторно.
+Тестовый сотрудник: `manager@tablehouse.test`; пароль хранится в БД только как
+bcrypt-хеш. Для локального seed его можно задать переменной `SEED_STAFF_PASSWORD`.
+
+## Backend API
+
+- `GET /api/availability?date=YYYY-MM-DD&guests=2` — доступные локальные слоты.
+- `POST /api/reservations` — создание бронирования с клиентом, датой, временем и количеством гостей.
+- Интеграционный тест конкурентных броней запускается только при заданном `TEST_DATABASE_URL`; он запрещает базу с именем `tablehouse`.

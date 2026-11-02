@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+model Restaurant {
+  id                      String        @id @default(uuid()) @db.Uuid
+  name                    String
+  openTime                String        @db.VarChar(5)
+  closeTime               String        @db.VarChar(5)
+  isActive                Boolean       @default(true)
+  slotIntervalMinutes     Int           @default(30)
+  defaultDurationMinutes  Int           @default(120)
+  timezone                String
+  createdAt               DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime      @updatedAt @db.Timestamptz(3)
+  zones                   Zone[]
+  tables                  Table[]
+  reservations            Reservation[]
+}
+
+model Zone {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String
+  restaurantId String     @db.Uuid
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  tables       Table[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, isActive])
+}
+
+model Table {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  capacity     Int
+  zoneId       String        @db.Uuid
+  restaurantId String        @db.Uuid
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  zone         Zone          @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  reservations Reservation[]
+
+  @@unique([restaurantId, name])
+  @@index([zoneId, isActive])
+  @@index([restaurantId, isActive])
+}
+
+model Customer {
+  id             String        @id @default(uuid()) @db.Uuid
+  name           String
+  phone          String        @db.VarChar(32)
+  normalizedPhone String       @db.VarChar(32)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+  reservations   Reservation[]
+
+  @@index([normalizedPhone])
+}
+
+model Reservation {
+  id               String            @id @default(uuid()) @db.Uuid
+  startsAt         DateTime          @db.Timestamptz(3)
+  endsAt           DateTime          @db.Timestamptz(3)
+  guestCount       Int
+  status           ReservationStatus @default(PENDING)
+  comment          String?           @db.Text
+  confirmationCode String            @unique @db.VarChar(32)
+  restaurantId     String            @db.Uuid
+  tableId          String?           @db.Uuid
+  customerId       String            @db.Uuid
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  restaurant       Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table            Table?            @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  customer         Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([restaurantId, startsAt])
+  @@index([tableId, startsAt, endsAt])
+  @@index([customerId, startsAt])
+  @@index([status, startsAt])
+}
+
+model StaffUser {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+}
