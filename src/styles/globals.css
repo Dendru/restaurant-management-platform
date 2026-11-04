@@ -158,6 +158,71 @@ body {
   font-weight: 700;
 }
 
+.admin-nav-link {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: #686660;
+  font-size: 0.875rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.admin-nav-link:hover {
+  color: var(--foreground);
+}
+
+.admin-nav-link-active {
+  border-bottom-color: var(--primary);
+  color: var(--foreground);
+}
+
+.metric-panel {
+  min-height: 7.5rem;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--primary);
+  background: var(--surface);
+  padding: 1rem 1.125rem;
+}
+
+.status-label {
+  display: inline-flex;
+  min-height: 1.6rem;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.status-pending {
+  border-color: #e4c47f;
+  background: #fcf5e6;
+  color: #795512;
+}
+
+.status-confirmed {
+  border-color: #a9c5b0;
+  background: #edf5ef;
+  color: #315b3b;
+}
+
+.status-cancelled,
+.status-no_show {
+  border-color: #e4b7b2;
+  background: #fbefed;
+  color: #8d3932;
+}
+
+.status-completed {
+  border-color: #c9c4ba;
+  background: #f3f2ef;
+  color: #55524c;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -10,7 +10,9 @@ export type ServiceErrorCode =
   | "AUTH_INVALID_CREDENTIALS"
   | "AUTH_REQUIRED"
   | "AUTH_RATE_LIMITED"
-  | "CSRF_REJECTED";
+  | "CSRF_REJECTED"
+  | "RESERVATION_NOT_FOUND"
+  | "INVALID_STATUS_TRANSITION";
 
 export class ServiceError extends Error {
   constructor(
