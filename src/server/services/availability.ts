@@ -7,15 +7,15 @@ import { prisma } from "@/lib/prisma";
 import type { AvailabilityQuery } from "@/schemas/reservation";
 import { ServiceError } from "@/server/services/errors";
 import {
+  blockingReservationFilter,
+  expireStalePendingReservations,
+  isBlockingReservation,
+} from "@/server/services/reservation-hold";
+import {
   getDailyTimeWindows,
   isDateInRestaurantPast,
   type TimeWindow,
 } from "@/server/services/restaurant-time";
-
-const BLOCKING_STATUSES = [
-  ReservationStatus.PENDING,
-  ReservationStatus.CONFIRMED,
-] as const;
 
 type AvailabilityDatabase = Pick<
   PrismaClient,
@@ -27,6 +27,7 @@ export interface ReservationWindow {
   startsAt: Date;
   endsAt: Date;
   status: ReservationStatus;
+  holdExpiresAt: Date | null;
 }
 
 export interface TableCapacity {
@@ -44,12 +45,6 @@ export interface AvailabilityResult {
   slots: AvailableSlot[];
 }
 
-export function isBlockingReservation(status: ReservationStatus): boolean {
-  return BLOCKING_STATUSES.includes(
-    status as (typeof BLOCKING_STATUSES)[number],
-  );
-}
-
 export function intervalsOverlap(
   existing: Pick<ReservationWindow, "startsAt" | "endsAt">,
   requested: Pick<TimeWindow, "startsAt" | "endsAt">,
@@ -64,6 +59,7 @@ export function hasAvailableTable(
   reservations: ReservationWindow[],
   requested: TimeWindow,
   guestCount: number,
+  now: Date,
 ): boolean {
   return tables.some(
     (table) =>
@@ -71,7 +67,7 @@ export function hasAvailableTable(
       !reservations.some(
         (reservation) =>
           reservation.tableId === table.id &&
-          isBlockingReservation(reservation.status) &&
+          isBlockingReservation(reservation, now) &&
           intervalsOverlap(reservation, requested),
       ),
   );
@@ -139,15 +135,37 @@ export async function getAvailability(
     return { date: query.date, guestCount: query.guests, slots: [] };
   }
 
+  const nowDate = new Date(Number(now.epochMilliseconds));
+
+  // Without a background worker, expire only the holds that could affect the
+  // requested window. This keeps the GET bounded while guaranteeing that an
+  // expired PENDING no longer hides its table from the guest.
+  await expireStalePendingReservations(database, nowDate, {
+    restaurantId: restaurant.id,
+    tableId: { in: tables.map((table) => table.id) },
+    startsAt: { lt: windows[windows.length - 1].endsAt },
+    endsAt: { gt: windows[0].startsAt },
+  });
+
   const reservations = await database.reservation.findMany({
     where: {
-      restaurantId: restaurant.id,
-      tableId: { in: tables.map((table) => table.id) },
-      status: { in: [...BLOCKING_STATUSES] },
-      startsAt: { lt: windows[windows.length - 1].endsAt },
-      endsAt: { gt: windows[0].startsAt },
+      AND: [
+        {
+          restaurantId: restaurant.id,
+          tableId: { in: tables.map((table) => table.id) },
+          startsAt: { lt: windows[windows.length - 1].endsAt },
+          endsAt: { gt: windows[0].startsAt },
+        },
+        blockingReservationFilter(nowDate),
+      ],
     },
-    select: { tableId: true, startsAt: true, endsAt: true, status: true },
+    select: {
+      tableId: true,
+      startsAt: true,
+      endsAt: true,
+      status: true,
+      holdExpiresAt: true,
+    },
   });
 
   return {
@@ -155,7 +173,7 @@ export async function getAvailability(
     guestCount: query.guests,
     slots: windows
       .filter((window) =>
-        hasAvailableTable(tables, reservations, window, query.guests),
+        hasAvailableTable(tables, reservations, window, query.guests, nowDate),
       )
       .map(({ time }) => ({ time })),
   };

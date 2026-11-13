@@ -9,15 +9,17 @@ import { prisma } from "@/lib/prisma";
 import type { CreateReservationInput } from "@/schemas/reservation";
 import { ServiceError } from "@/server/services/errors";
 import {
+  blockingReservationFilter,
+  expireStalePendingReservations,
+  getPendingHoldExpiry,
+  isBlockingReservation,
+} from "@/server/services/reservation-hold";
+import {
   getDailyTimeWindows,
   getLocalDateTimeInstant,
   isDateInRestaurantPast,
 } from "@/server/services/restaurant-time";
 
-const BLOCKING_STATUSES = [
-  ReservationStatus.PENDING,
-  ReservationStatus.CONFIRMED,
-] as const;
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 export type ReservationDatabase = Pick<PrismaClient, "$transaction">;
@@ -43,7 +45,10 @@ function isRetryableTransactionError(error: unknown): boolean {
   return ["P2034", "40001", "40P01"].includes(errorCode(error) ?? "");
 }
 
-function isConfirmationCodeCollision(error: unknown): boolean {
+function isUniqueConstraintCollision(
+  error: unknown,
+  fields: readonly string[],
+): boolean {
   if (
     errorCode(error) !== "P2002" ||
     typeof error !== "object" ||
@@ -54,7 +59,7 @@ function isConfirmationCodeCollision(error: unknown): boolean {
 
   const target = "meta" in error ? error.meta : undefined;
   const targetText = JSON.stringify(target ?? "");
-  return targetText.includes("confirmationCode");
+  return fields.some((field) => targetText.includes(field));
 }
 
 function createConfirmationCode(): string {
@@ -66,6 +71,8 @@ export async function createReservation(
   database: ReservationDatabase = prisma,
   now: Temporal.Instant = Temporal.Now.instant(),
 ): Promise<CreatedReservation> {
+  const nowDate = new Date(Number(now.epochMilliseconds));
+
   for (let attempt = 1; attempt <= MAX_TRANSACTION_ATTEMPTS; attempt += 1) {
     try {
       return await database.$transaction(
@@ -151,19 +158,44 @@ export async function createReservation(
             );
           }
 
+          const tableIds = tables.map((table) => table.id);
+
+          // Expire stale holds for exactly the requested window before looking
+          // for a free table. Doing it inside the serializable transaction
+          // also serializes two guests that both observed the same expired
+          // hold: the loser retries and re-evaluates availability.
+          await expireStalePendingReservations(transaction, nowDate, {
+            restaurantId: restaurant.id,
+            tableId: { in: tableIds },
+            startsAt: { lt: requestedWindow.endsAt },
+            endsAt: { gt: requestedWindow.startsAt },
+          });
+
           const overlappingReservations =
             await transaction.reservation.findMany({
               where: {
-                restaurantId: restaurant.id,
-                tableId: { in: tables.map((table) => table.id) },
-                status: { in: [...BLOCKING_STATUSES] },
-                startsAt: { lt: requestedWindow.endsAt },
-                endsAt: { gt: requestedWindow.startsAt },
+                AND: [
+                  {
+                    restaurantId: restaurant.id,
+                    tableId: { in: tableIds },
+                    startsAt: { lt: requestedWindow.endsAt },
+                    endsAt: { gt: requestedWindow.startsAt },
+                  },
+                  blockingReservationFilter(nowDate),
+                ],
               },
-              select: { tableId: true },
+              select: {
+                tableId: true,
+                status: true,
+                holdExpiresAt: true,
+              },
             });
           const occupiedTableIds = new Set(
-            overlappingReservations.map((reservation) => reservation.tableId),
+            overlappingReservations
+              .filter((reservation) =>
+                isBlockingReservation(reservation, nowDate),
+              )
+              .map((reservation) => reservation.tableId),
           );
           const table = tables.find(
             (candidate) => !occupiedTableIds.has(candidate.id),
@@ -177,18 +209,21 @@ export async function createReservation(
             );
           }
 
-          const existingCustomer = await transaction.customer.findFirst({
+          // An atomic upsert on the normalized phone keeps two simultaneous
+          // bookings with the same number from creating duplicate customers.
+          // The unique index backs this up; a P2002 is retried as well.
+          const customer = await transaction.customer.upsert({
             where: { normalizedPhone: input.customer.normalizedPhone },
+            create: {
+              name: input.customer.name,
+              phone: input.customer.phone,
+              normalizedPhone: input.customer.normalizedPhone,
+            },
+            update: {
+              name: input.customer.name,
+            },
+            select: { id: true },
           });
-          const customer =
-            existingCustomer ??
-            (await transaction.customer.create({
-              data: {
-                name: input.customer.name,
-                phone: input.customer.phone,
-                normalizedPhone: input.customer.normalizedPhone,
-              },
-            }));
 
           const reservation = await transaction.reservation.create({
             data: {
@@ -196,6 +231,7 @@ export async function createReservation(
               endsAt: requestedWindow.endsAt,
               guestCount: input.guestCount,
               status: ReservationStatus.PENDING,
+              holdExpiresAt: getPendingHoldExpiry(nowDate),
               comment: input.comment,
               confirmationCode: createConfirmationCode(),
               restaurantId: restaurant.id,
@@ -227,7 +263,10 @@ export async function createReservation(
     } catch (error) {
       const retryable =
         isRetryableTransactionError(error) ||
-        isConfirmationCodeCollision(error);
+        isUniqueConstraintCollision(error, [
+          "confirmationCode",
+          "normalizedPhone",
+        ]);
 
       if (!retryable) {
         throw error;

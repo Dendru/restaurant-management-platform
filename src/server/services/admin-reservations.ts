@@ -7,12 +7,12 @@ import {
 import { prisma } from "@/lib/prisma";
 import type { AdminReservationsQuery } from "@/schemas/admin";
 import { ServiceError } from "@/server/services/errors";
+import {
+  blockingReservationFilter,
+  expireStalePendingReservations,
+} from "@/server/services/reservation-hold";
 import { getLocalDateTimeInstant } from "@/server/services/restaurant-time";
 
-const BLOCKING_STATUSES = [
-  ReservationStatus.PENDING,
-  ReservationStatus.CONFIRMED,
-] as const;
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 type AdminDatabase = Pick<PrismaClient, "restaurant" | "reservation">;
@@ -145,6 +145,13 @@ export async function getAdminDashboard(
   const date =
     requestedDate ?? Temporal.Now.plainDateISO(restaurant.timezone).toString();
   const day = localDayRange(date, restaurant.timezone);
+
+  // Expired holds must not inflate PENDING counters or the upcoming list.
+  await expireStalePendingReservations(database, now, {
+    restaurantId: restaurant.id,
+    startsAt: day,
+  });
+
   const groupedCounts = await database.reservation.groupBy({
     by: ["status"],
     where: { restaurantId: restaurant.id, startsAt: day },
@@ -158,12 +165,16 @@ export async function getAdminDashboard(
 
   const upcoming = await database.reservation.findMany({
     where: {
-      restaurantId: restaurant.id,
-      status: { in: [...BLOCKING_STATUSES] },
-      startsAt: {
-        gte: new Date(Math.max(day.gte.getTime(), now.getTime())),
-        lt: day.lt,
-      },
+      AND: [
+        {
+          restaurantId: restaurant.id,
+          startsAt: {
+            gte: new Date(Math.max(day.gte.getTime(), now.getTime())),
+            lt: day.lt,
+          },
+        },
+        blockingReservationFilter(now),
+      ],
     },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
     take: 8,
@@ -185,8 +196,14 @@ export async function getAdminDashboard(
 export async function listAdminReservations(
   filters: AdminReservationsQuery,
   database: AdminDatabase = prisma,
+  now = new Date(),
 ): Promise<AdminReservationsData> {
   const restaurant = await getActiveRestaurant(database);
+
+  await expireStalePendingReservations(database, now, {
+    restaurantId: restaurant.id,
+  });
+
   const where: Prisma.ReservationWhereInput = { restaurantId: restaurant.id };
 
   if (filters.status) where.status = filters.status;
@@ -250,11 +267,18 @@ export async function updateAdminReservationStatus(
   reservationId: string,
   nextStatus: ReservationStatus,
   database: AdminMutationDatabase = prisma,
+  now = new Date(),
 ): Promise<AdminReservationRow> {
   for (let attempt = 1; attempt <= MAX_TRANSACTION_ATTEMPTS; attempt += 1) {
     try {
       return await database.$transaction(
         async (transaction) => {
+          // An expired hold is no longer a valid PENDING reservation. Cancel
+          // it first so it cannot be confirmed after its table was released.
+          await expireStalePendingReservations(transaction, now, {
+            id: reservationId,
+          });
+
           const reservation = await transaction.reservation.findUnique({
             where: { id: reservationId },
             select: {
@@ -314,12 +338,16 @@ export async function updateAdminReservationStatus(
             const conflictingReservation =
               await transaction.reservation.findFirst({
                 where: {
-                  restaurantId: reservation.restaurantId,
-                  tableId: reservation.tableId,
-                  id: { not: reservation.id },
-                  status: { in: [...BLOCKING_STATUSES] },
-                  startsAt: { lt: reservation.endsAt },
-                  endsAt: { gt: reservation.startsAt },
+                  AND: [
+                    {
+                      restaurantId: reservation.restaurantId,
+                      tableId: reservation.tableId,
+                      id: { not: reservation.id },
+                      startsAt: { lt: reservation.endsAt },
+                      endsAt: { gt: reservation.startsAt },
+                    },
+                    blockingReservationFilter(now),
+                  ],
                 },
                 select: { id: true },
               });
@@ -335,7 +363,14 @@ export async function updateAdminReservationStatus(
 
           const updated = await transaction.reservation.update({
             where: { id: reservation.id },
-            data: { status: nextStatus },
+            data: {
+              status: nextStatus,
+              // A confirmed booking is not a temporary hold anymore, so it
+              // must never expire even if the original hold time passes.
+              ...(nextStatus === ReservationStatus.CONFIRMED
+                ? { holdExpiresAt: null }
+                : {}),
+            },
             select: reservationSelection,
           });
 

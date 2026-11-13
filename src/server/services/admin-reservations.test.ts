@@ -37,6 +37,7 @@ function createTransaction(
   const tx = {
     restaurant: { findFirst: vi.fn().mockResolvedValue(restaurant) },
     reservation: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       findUnique: vi.fn().mockResolvedValue(
         overrides.current ?? {
           id: "reservation-1",
@@ -81,6 +82,7 @@ describe("admin reservation services", () => {
           { status: ReservationStatus.CANCELLED, _count: { _all: 1 } },
         ]),
         findMany: vi.fn().mockResolvedValue([reservation]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
     } as unknown as NonNullable<Parameters<typeof getAdminDashboard>[1]>;
 
@@ -106,12 +108,29 @@ describe("admin reservation services", () => {
         }),
       }),
     );
+    expect(database.reservation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            expect.objectContaining({ restaurantId: "restaurant-1" }),
+            expect.objectContaining({
+              status: ReservationStatus.PENDING,
+              OR: expect.any(Array),
+            }),
+          ]),
+        }),
+        data: { status: ReservationStatus.CANCELLED },
+      }),
+    );
   });
 
   it("filters reservations by status, local date, guest name and phone", async () => {
     const database = {
       restaurant: { findFirst: vi.fn().mockResolvedValue(restaurant) },
-      reservation: { findMany: vi.fn().mockResolvedValue([reservation]) },
+      reservation: {
+        findMany: vi.fn().mockResolvedValue([reservation]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
     } as unknown as NonNullable<Parameters<typeof listAdminReservations>[1]>;
     const filters = adminReservationsQuerySchema.parse({
       status: "PENDING",
@@ -139,15 +158,22 @@ describe("admin reservation services", () => {
         }),
       }),
     );
+    expect(database.reservation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: ReservationStatus.CANCELLED },
+      }),
+    );
   });
 
   it("confirms a booking only after an in-transaction table conflict check", async () => {
     const { database, tx } = createTransaction();
+    const now = new Date("2026-11-03T10:00:00.000Z");
 
     const result = await updateAdminReservationStatus(
       "reservation-1",
       ReservationStatus.CONFIRMED,
       database,
+      now,
     );
 
     expect(result.status).toBe(ReservationStatus.CONFIRMED);
@@ -157,23 +183,75 @@ describe("admin reservation services", () => {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }),
     );
+    expect(tx.reservation.updateMany).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          { id: "reservation-1" },
+          {
+            status: ReservationStatus.PENDING,
+            OR: [{ holdExpiresAt: null }, { holdExpiresAt: { lte: now } }],
+          },
+        ],
+      },
+      data: { status: ReservationStatus.CANCELLED },
+    });
     expect(tx.reservation.findFirst).toHaveBeenCalledWith({
-      where: expect.objectContaining({
-        id: { not: "reservation-1" },
-        tableId: "table-1",
-        status: {
-          in: [ReservationStatus.PENDING, ReservationStatus.CONFIRMED],
-        },
-        startsAt: { lt: reservation.endsAt },
-        endsAt: { gt: reservation.startsAt },
-      }),
+      where: {
+        AND: [
+          expect.objectContaining({
+            id: { not: "reservation-1" },
+            tableId: "table-1",
+            startsAt: { lt: reservation.endsAt },
+            endsAt: { gt: reservation.startsAt },
+          }),
+          {
+            OR: [
+              { status: ReservationStatus.CONFIRMED },
+              {
+                status: ReservationStatus.PENDING,
+                holdExpiresAt: { gt: now },
+              },
+            ],
+          },
+        ],
+      },
       select: { id: true },
     });
     expect(tx.reservation.update).toHaveBeenCalledWith({
       where: { id: "reservation-1" },
-      data: { status: ReservationStatus.CONFIRMED },
+      data: {
+        status: ReservationStatus.CONFIRMED,
+        holdExpiresAt: null,
+      },
       select: expect.any(Object),
     });
+  });
+
+  it("cancels an expired hold before applying a status transition", async () => {
+    const { database, tx } = createTransaction({
+      current: {
+        id: "reservation-1",
+        restaurantId: "restaurant-1",
+        tableId: "table-1",
+        startsAt: reservation.startsAt,
+        endsAt: reservation.endsAt,
+        status: ReservationStatus.CANCELLED,
+      },
+    });
+
+    await expect(
+      updateAdminReservationStatus(
+        "reservation-1",
+        ReservationStatus.CONFIRMED,
+        database,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_STATUS_TRANSITION" });
+
+    expect(tx.reservation.updateMany).toHaveBeenCalled();
+    expect(
+      tx.reservation.updateMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(tx.reservation.findUnique.mock.invocationCallOrder[0]);
+    expect(tx.reservation.update).not.toHaveBeenCalled();
   });
 
   it("rejects illegal transitions and terminal states", async () => {

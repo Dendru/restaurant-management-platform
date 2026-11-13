@@ -196,6 +196,28 @@ describe("public booking flow", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains a rate-limited submission without offering a retry loop", async () => {
+    const user = userEvent.setup();
+    serviceMocks.submitReservation.mockRejectedValue(
+      new ApiRequestError(429, "RATE_LIMITED", "Слишком много запросов", {
+        retryAfterSeconds: 600,
+      }),
+    );
+    renderForm();
+    await selectSlotAndContinue(user);
+    await fillContact(user);
+    await user.click(screen.getByRole("button", { name: "Проверить данные" }));
+    await user.click(screen.getByRole("button", { name: "Отправить заявку" }));
+
+    expect(
+      await screen.findByText(/Слишком много заявок с вашего адреса/),
+    ).toBeInTheDocument();
+    expect(serviceMocks.submitReservation).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("heading", { name: /Спасибо/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows a server validation response without submitting again", async () => {
     const user = userEvent.setup();
     serviceMocks.submitReservation.mockRejectedValue(

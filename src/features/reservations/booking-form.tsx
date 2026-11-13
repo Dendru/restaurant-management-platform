@@ -28,7 +28,7 @@ const visitSchema = z.object({
 type VisitFields = z.infer<typeof visitSchema>;
 type Step = "visit" | "contact" | "review";
 type SubmissionError = {
-  kind: "conflict" | "validation" | "network" | "server";
+  kind: "conflict" | "validation" | "network" | "rate-limit" | "server";
   message: string;
 };
 
@@ -63,6 +63,14 @@ function getSubmissionError(error: unknown): SubmissionError {
     return {
       kind: "server",
       message: "Не удалось отправить заявку. Попробуйте ещё раз.",
+    };
+  }
+
+  if (error.status === 429) {
+    return {
+      kind: "rate-limit",
+      message:
+        "Слишком много заявок с вашего адреса. Подождите несколько минут и попробуйте снова.",
     };
   }
 
@@ -194,6 +202,11 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   });
 
   const slots = availabilityQuery.data?.slots ?? [];
+  const availabilityErrorMessage =
+    availabilityQuery.error instanceof ApiRequestError &&
+    availabilityQuery.error.status === 429
+      ? "Слишком много запросов. Подождите немного и обновите свободное время."
+      : "Не удалось загрузить свободное время.";
   const isSelectedSlotAvailable = slots.some(
     ({ time }) => time === selectedTime,
   );
@@ -427,7 +440,7 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   className="mt-4 border border-red-200 bg-red-50 p-4 text-sm text-red-800"
                   role="alert"
                 >
-                  <p>Не удалось загрузить свободное время.</p>
+                  <p>{availabilityErrorMessage}</p>
                   <button
                     type="button"
                     className="mt-2 font-semibold underline"

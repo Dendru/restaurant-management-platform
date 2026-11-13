@@ -32,7 +32,7 @@ function createTransaction(
     restaurant?: unknown;
     tables?: unknown[];
     reservations?: unknown[];
-    customer?: unknown;
+    customerId?: string;
   } = {},
 ) {
   const reservationCreate = vi.fn(
@@ -45,7 +45,9 @@ function createTransaction(
       status: data.status as ReservationStatus,
     }),
   );
-  const customerCreate = vi.fn().mockResolvedValue({ id: "customer-new" });
+  const customerUpsert = vi
+    .fn()
+    .mockResolvedValue({ id: overrides.customerId ?? "customer-new" });
   const transaction = {
     restaurant: {
       findFirst: vi.fn().mockResolvedValue(overrides.restaurant ?? restaurant),
@@ -59,11 +61,11 @@ function createTransaction(
     },
     reservation: {
       findMany: vi.fn().mockResolvedValue(overrides.reservations ?? []),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       create: reservationCreate,
     },
     customer: {
-      findFirst: vi.fn().mockResolvedValue(overrides.customer ?? null),
-      create: customerCreate,
+      upsert: customerUpsert,
     },
   };
   const database = {
@@ -72,7 +74,7 @@ function createTransaction(
     ),
   } as unknown as ReservationDatabase;
 
-  return { database, transaction, reservationCreate, customerCreate };
+  return { database, transaction, reservationCreate, customerUpsert };
 }
 
 describe("reservation service", () => {
@@ -91,6 +93,7 @@ describe("reservation service", () => {
           tableId: "table-small",
           customerId: "customer-new",
           status: ReservationStatus.PENDING,
+          holdExpiresAt: new Date("2026-11-01T08:10:00.000Z"),
           confirmationCode: result.confirmationCode,
         }),
       }),
@@ -101,39 +104,36 @@ describe("reservation service", () => {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }),
     );
-    expect(transaction.customer.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ normalizedPhone: "+79161234567" }),
-      }),
-    );
+    expect(transaction.customer.upsert).toHaveBeenCalledWith({
+      where: { normalizedPhone: "+79161234567" },
+      create: {
+        name: "Анна Смирнова",
+        phone: "+7 916 123-45-67",
+        normalizedPhone: "+79161234567",
+      },
+      update: { name: "Анна Смирнова" },
+      select: { id: true },
+    });
   });
 
-  it("reuses an existing customer with the normalized phone", async () => {
-    const { transaction, customerCreate, reservationCreate } =
-      createTransaction({
-        customer: { id: "customer-existing" },
-      });
+  it("reuses an existing customer and refreshes the stored name", async () => {
+    const { database, transaction, customerUpsert, reservationCreate } =
+      createTransaction({ customerId: "customer-existing" });
 
-    await createReservation(
-      input,
-      {
-        $transaction: vi.fn(
-          async (callback: (tx: typeof transaction) => unknown) =>
-            callback(transaction),
-        ),
-      } as unknown as ReservationDatabase,
-      now,
+    await createReservation(input, database, now);
+
+    expect(customerUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { normalizedPhone: "+79161234567" },
+        update: { name: "Анна Смирнова" },
+      }),
     );
-
-    expect(transaction.customer.findFirst).toHaveBeenCalledWith({
-      where: { normalizedPhone: "+79161234567" },
-    });
-    expect(customerCreate).not.toHaveBeenCalled();
     expect(reservationCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ customerId: "customer-existing" }),
       }),
     );
+    expect(transaction.customer.upsert).toHaveBeenCalledTimes(1);
   });
 
   it("rejects when there is no suitable active table", async () => {
@@ -174,6 +174,85 @@ describe("reservation service", () => {
     ).resolves.toMatchObject({
       status: ReservationStatus.PENDING,
     });
+  });
+
+  it("ignores an expired PENDING hold when assigning a table", async () => {
+    const fixture = createTransaction({
+      tables: [{ id: "table-small" }],
+      reservations: [
+        {
+          tableId: "table-small",
+          status: ReservationStatus.PENDING,
+          holdExpiresAt: new Date("2026-11-01T07:59:00.000Z"),
+        },
+      ],
+    });
+
+    const result = await createReservation(input, fixture.database, now);
+
+    expect(result.status).toBe(ReservationStatus.PENDING);
+    expect(fixture.reservationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ tableId: "table-small" }),
+      }),
+    );
+    expect(fixture.transaction.reservation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            expect.objectContaining({
+              restaurantId: "restaurant-1",
+              tableId: { in: ["table-small"] },
+              startsAt: { lt: new Date("2026-11-02T11:00:00.000Z") },
+              endsAt: { gt: new Date("2026-11-02T10:00:00.000Z") },
+            }),
+            expect.objectContaining({
+              status: ReservationStatus.PENDING,
+              OR: expect.any(Array),
+            }),
+          ],
+        },
+        data: { status: ReservationStatus.CANCELLED },
+      }),
+    );
+  });
+
+  it("releases a table at the exact hold expiry instant", async () => {
+    const fixture = createTransaction({
+      tables: [{ id: "table-small" }],
+      reservations: [
+        {
+          tableId: "table-small",
+          status: ReservationStatus.PENDING,
+          holdExpiresAt: new Date(now.epochMilliseconds),
+        },
+      ],
+    });
+
+    await expect(
+      createReservation(input, fixture.database, now),
+    ).resolves.toMatchObject({ status: ReservationStatus.PENDING });
+  });
+
+  it("still lets a CONFIRMED reservation block its table after the hold time", async () => {
+    const fixture = createTransaction({
+      tables: [{ id: "table-small" }],
+      reservations: [
+        {
+          tableId: "table-small",
+          status: ReservationStatus.CONFIRMED,
+          holdExpiresAt: new Date("2026-11-01T07:00:00.000Z"),
+        },
+      ],
+    });
+
+    await expect(
+      createReservation(input, fixture.database, now),
+    ).rejects.toMatchObject({
+      code: "BOOKING_CONFLICT",
+      status: 409,
+    });
+    expect(fixture.reservationCreate).not.toHaveBeenCalled();
   });
 
   it("rejects past dates, past times, off-grid times, and closed hours", async () => {
@@ -235,5 +314,64 @@ describe("reservation service", () => {
       },
     );
     expect(database.$transaction).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries when a concurrent booking inserted the same normalized phone", async () => {
+    const fixture = createTransaction();
+    const transaction = fixture.transaction;
+    let attempts = 0;
+    const database = {
+      $transaction: vi.fn(
+        async (callback: (tx: typeof transaction) => unknown) => {
+          attempts += 1;
+
+          if (attempts === 1) {
+            throw Object.assign(new Error("unique constraint"), {
+              code: "P2002",
+              meta: { target: ["normalizedPhone"] },
+            });
+          }
+
+          return callback(transaction);
+        },
+      ),
+    } as unknown as ReservationDatabase;
+
+    await expect(
+      createReservation(input, database, now),
+    ).resolves.toMatchObject({
+      status: ReservationStatus.PENDING,
+    });
+    expect(attempts).toBe(2);
+    expect(fixture.customerUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a confirmation code collision", async () => {
+    const fixture = createTransaction();
+    const transaction = fixture.transaction;
+    let attempts = 0;
+    const database = {
+      $transaction: vi.fn(
+        async (callback: (tx: typeof transaction) => unknown) => {
+          attempts += 1;
+
+          if (attempts === 1) {
+            throw Object.assign(new Error("unique constraint"), {
+              code: "P2002",
+              meta: { target: ["confirmationCode"] },
+            });
+          }
+
+          return callback(transaction);
+        },
+      ),
+    } as unknown as ReservationDatabase;
+
+    await expect(
+      createReservation(input, database, now),
+    ).resolves.toMatchObject({
+      status: ReservationStatus.PENDING,
+    });
+    expect(attempts).toBe(2);
   });
 });

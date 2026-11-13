@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
+  sendRateLimitError,
   sendServiceError,
   sendSuccess,
   sendValidationError,
@@ -7,6 +8,7 @@ import {
   type ApiSuccess,
 } from "@/lib/api-response";
 import { createReservationSchema } from "@/schemas/reservation";
+import { checkPublicRateLimit } from "@/server/rate-limit";
 import { createReservation } from "@/server/services/reservations";
 
 export default async function handler(
@@ -21,6 +23,12 @@ export default async function handler(
       success: false,
       error: { code: "METHOD_NOT_ALLOWED", message: "Метод не поддерживается" },
     });
+  }
+
+  const limit = checkPublicRateLimit("reservations", request);
+
+  if (!limit.allowed) {
+    return sendRateLimitError(response, limit.retryAfterSeconds);
   }
 
   const parsed = createReservationSchema.safeParse(request.body);

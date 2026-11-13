@@ -42,6 +42,23 @@ export function sendValidationError(
   });
 }
 
+export function sendRateLimitError(
+  response: NextApiResponse<ApiSuccess<never> | ApiError>,
+  retryAfterSeconds: number,
+) {
+  response.setHeader("Retry-After", String(retryAfterSeconds));
+
+  return sendServiceError(
+    response,
+    new ServiceError(
+      "RATE_LIMITED",
+      "Слишком много запросов. Попробуйте позже.",
+      429,
+      { retryAfterSeconds },
+    ),
+  );
+}
+
 export function sendServiceError(
   response: NextApiResponse<ApiSuccess<never> | ApiError>,
   error: unknown,

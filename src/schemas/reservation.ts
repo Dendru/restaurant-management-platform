@@ -1,5 +1,5 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { z } from "zod";
+import { normalizePhoneNumber } from "@/lib/phone";
 
 const dateSchema = z
   .string()
@@ -39,9 +39,9 @@ export const customerSchema = z
   })
   .strict()
   .transform((customer, context) => {
-    const parsedPhone = parsePhoneNumberFromString(customer.phone, "RU");
+    const normalizedPhone = normalizePhoneNumber(customer.phone);
 
-    if (!parsedPhone?.isValid()) {
+    if (!normalizedPhone) {
       context.addIssue({
         code: "custom",
         path: ["phone"],
@@ -53,7 +53,7 @@ export const customerSchema = z
     return {
       name: customer.name,
       phone: customer.phone,
-      normalizedPhone: parsedPhone.number,
+      normalizedPhone,
     };
   });
 

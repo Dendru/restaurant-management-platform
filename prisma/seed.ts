@@ -1,5 +1,6 @@
 import { compare, hash } from "bcryptjs";
 import { createPrismaClient } from "../src/lib/create-prisma-client";
+import { normalizePhoneNumber } from "../src/lib/phone";
 
 const prisma = createPrismaClient();
 const idPrefix = "00000000-0000-4000-8000-";
@@ -134,17 +135,30 @@ async function main() {
     });
   }
 
+  const customerIds: string[] = [];
+
   for (const [index, [name, phone]] of customerDefinitions.entries()) {
-    await prisma.customer.upsert({
-      where: { id: stableId(200 + index) },
+    const normalizedPhone = normalizePhoneNumber(phone);
+
+    if (!normalizedPhone) {
+      throw new Error(`Seed customer "${name}" has an invalid phone number.`);
+    }
+
+    // Upsert by the normalized phone: the app and the seed must agree on a
+    // single E.164 representation, otherwise repeat bookings create duplicates.
+    const customer = await prisma.customer.upsert({
+      where: { normalizedPhone },
       create: {
         id: stableId(200 + index),
         name,
         phone,
-        normalizedPhone: phone.replace(/\D/g, "").replace(/^8/, "7"),
+        normalizedPhone,
       },
-      update: {},
+      update: { phone },
+      select: { id: true },
     });
+
+    customerIds[index] = customer.id;
   }
 
   const startOfToday = process.env.SEED_BASE_DATE
@@ -156,6 +170,11 @@ async function main() {
   }
 
   startOfToday.setUTCHours(0, 0, 0, 0);
+
+  // Demo PENDING bookings get a real hold deadline so they behave like
+  // bookings created through the public API. They stop blocking their tables
+  // 10 minutes after seeding unless a manager confirms them first.
+  const demoPendingHoldExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
   for (const [index, daysOffset] of daysFromToday.entries()) {
     const table = tableDefinitions[index % tableDefinitions.length];
@@ -170,11 +189,15 @@ async function main() {
       endsAt: new Date(startsAt.getTime() + 120 * 60 * 1000),
       guestCount: Math.min(table.capacity, 1 + (index % 4)),
       status: reservationStatuses[index],
+      holdExpiresAt:
+        reservationStatuses[index] === "PENDING"
+          ? demoPendingHoldExpiresAt
+          : null,
       comment: index % 4 === 0 ? "Тестовая бронь для демонстрации" : null,
       confirmationCode: `TH-DEMO-${String(index + 1).padStart(4, "0")}`,
       restaurantId,
       tableId: table.id,
-      customerId: stableId(200 + customerIndex),
+      customerId: customerIds[customerIndex],
     };
 
     await prisma.reservation.upsert({
