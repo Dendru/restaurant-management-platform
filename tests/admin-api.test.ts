@@ -2,7 +2,15 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import dashboardHandler from "@/pages/api/admin/dashboard";
 import reservationsHandler from "@/pages/api/admin/reservations";
+import reservationDetailHandler from "@/pages/api/admin/reservations/[id]/index";
+import reservationTableHandler from "@/pages/api/admin/reservations/[id]/table";
 import statusHandler from "@/pages/api/admin/reservations/[id]/status";
+import settingsHandler from "@/pages/api/admin/settings";
+import floorHandler from "@/pages/api/admin/floor";
+import zonesHandler from "@/pages/api/admin/zones/index";
+import zoneHandler from "@/pages/api/admin/zones/[id]";
+import tablesHandler from "@/pages/api/admin/tables/index";
+import tableHandler from "@/pages/api/admin/tables/[id]";
 import { ReservationStatus } from "@/generated/prisma/client";
 import { ServiceError } from "@/server/services/errors";
 
@@ -12,6 +20,17 @@ const mocks = vi.hoisted(() => ({
   getAdminDashboard: vi.fn(),
   listAdminReservations: vi.fn(),
   updateAdminReservationStatus: vi.fn(),
+  getAdminReservationDetail: vi.fn(),
+  reassignAdminReservationTable: vi.fn(),
+  getRestaurantSettings: vi.fn(),
+  updateRestaurantSettings: vi.fn(),
+  getAdminFloor: vi.fn(),
+  createAdminZone: vi.fn(),
+  updateAdminZone: vi.fn(),
+  deleteAdminZone: vi.fn(),
+  createAdminTable: vi.fn(),
+  updateAdminTable: vi.fn(),
+  deleteAdminTable: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({
@@ -24,6 +43,21 @@ vi.mock("@/server/services/admin-reservations", () => ({
   getAdminDashboard: mocks.getAdminDashboard,
   listAdminReservations: mocks.listAdminReservations,
   updateAdminReservationStatus: mocks.updateAdminReservationStatus,
+  getAdminReservationDetail: mocks.getAdminReservationDetail,
+  reassignAdminReservationTable: mocks.reassignAdminReservationTable,
+}));
+vi.mock("@/server/services/restaurant-settings", () => ({
+  getRestaurantSettings: mocks.getRestaurantSettings,
+  updateRestaurantSettings: mocks.updateRestaurantSettings,
+}));
+vi.mock("@/server/services/admin-floor", () => ({
+  getAdminFloor: mocks.getAdminFloor,
+  createAdminZone: mocks.createAdminZone,
+  updateAdminZone: mocks.updateAdminZone,
+  deleteAdminZone: mocks.deleteAdminZone,
+  createAdminTable: mocks.createAdminTable,
+  updateAdminTable: mocks.updateAdminTable,
+  deleteAdminTable: mocks.deleteAdminTable,
 }));
 
 function createResponse() {
@@ -35,6 +69,9 @@ function createResponse() {
 
 const staff = { id: "staff-1", email: "manager@tablehouse.test" };
 const reservationId = "00000000-0000-4000-8000-000000000001";
+const zoneId = "00000000-0000-4000-8000-000000000030";
+const tableId = "00000000-0000-4000-8000-000000000031";
+const customerId = "00000000-0000-4000-8000-000000000032";
 const reservation = {
   id: reservationId,
   startsAt: "2026-11-03T15:00:00.000Z",
@@ -193,5 +230,327 @@ describe("admin reservation API", () => {
         error: expect.objectContaining({ code: "INVALID_STATUS_TRANSITION" }),
       }),
     );
+  });
+
+  it("reads and updates restaurant settings with server validation", async () => {
+    const settings = {
+      id: "restaurant-1",
+      name: "Tablehouse",
+      openTime: "10:00",
+      closeTime: "23:00",
+      timezone: "Europe/Moscow",
+      slotIntervalMinutes: 30,
+      defaultDurationMinutes: 120,
+      isActive: true,
+    };
+    mocks.getRestaurantSettings.mockResolvedValue(settings);
+    mocks.updateRestaurantSettings.mockResolvedValue({
+      ...settings,
+      openTime: "09:00",
+    });
+
+    const getResponse = createResponse();
+    await settingsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      getResponse,
+    );
+    expect(getResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: settings,
+    });
+
+    const patchResponse = createResponse();
+    await settingsHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: {},
+        body: {
+          openTime: "09:00",
+          closeTime: "23:00",
+          timezone: "Europe/Moscow",
+          slotIntervalMinutes: 30,
+          defaultDurationMinutes: 120,
+          isActive: true,
+        },
+      }),
+      patchResponse,
+    );
+    expect(mocks.updateRestaurantSettings).toHaveBeenCalledWith({
+      openTime: "09:00",
+      closeTime: "23:00",
+      timezone: "Europe/Moscow",
+      slotIntervalMinutes: 30,
+      defaultDurationMinutes: 120,
+      isActive: true,
+    });
+    expect(patchResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: { ...settings, openTime: "09:00" },
+    });
+
+    const invalidResponse = createResponse();
+    await settingsHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: {},
+        body: { ...settings, slotIntervalMinutes: 1 },
+      }),
+      invalidResponse,
+    );
+    expect(invalidResponse.status).toHaveBeenCalledWith(400);
+    expect(mocks.updateRestaurantSettings).toHaveBeenCalledOnce();
+  });
+
+  it("manages zones and tables through the floor API", async () => {
+    const zone = { id: zoneId, name: "Основной зал", isActive: true };
+    const table = {
+      id: tableId,
+      name: "Стол 01",
+      capacity: 4,
+      isActive: true,
+      zone: { id: zoneId, name: "Основной зал", isActive: true },
+    };
+    mocks.getAdminFloor.mockResolvedValue({ zones: [zone], tables: [table] });
+    mocks.createAdminZone.mockResolvedValue(zone);
+    mocks.updateAdminZone.mockResolvedValue(zone);
+    mocks.deleteAdminZone.mockResolvedValue({ id: zoneId });
+    mocks.createAdminTable.mockResolvedValue(table);
+    mocks.updateAdminTable.mockResolvedValue(table);
+    mocks.deleteAdminTable.mockResolvedValue({ id: tableId });
+
+    const floorResponse = createResponse();
+    await floorHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      floorResponse,
+    );
+    expect(floorResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: { zones: [zone], tables: [table] },
+    });
+
+    const createZoneResponse = createResponse();
+    await zonesHandler(
+      authenticatedRequest({
+        method: "POST",
+        query: {},
+        body: { name: "Основной зал" },
+      }),
+      createZoneResponse,
+    );
+    expect(mocks.createAdminZone).toHaveBeenCalledWith({
+      name: "Основной зал",
+      isActive: true,
+    });
+
+    const updateZoneResponse = createResponse();
+    await zoneHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: { id: zoneId },
+        body: { name: "Основной зал", isActive: false },
+      }),
+      updateZoneResponse,
+    );
+    expect(mocks.updateAdminZone).toHaveBeenCalledWith(zoneId, {
+      name: "Основной зал",
+      isActive: false,
+    });
+
+    const deleteZoneResponse = createResponse();
+    await zoneHandler(
+      authenticatedRequest({ method: "DELETE", query: { id: zoneId } }),
+      deleteZoneResponse,
+    );
+    expect(mocks.deleteAdminZone).toHaveBeenCalledWith(zoneId);
+
+    const createTableResponse = createResponse();
+    await tablesHandler(
+      authenticatedRequest({
+        method: "POST",
+        query: {},
+        body: { name: "Стол 01", capacity: 4, zoneId },
+      }),
+      createTableResponse,
+    );
+    expect(mocks.createAdminTable).toHaveBeenCalledWith({
+      name: "Стол 01",
+      capacity: 4,
+      zoneId,
+      isActive: true,
+    });
+
+    const updateTableResponse = createResponse();
+    await tableHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: { id: tableId },
+        body: { name: "Стол 01", capacity: 4, zoneId, isActive: true },
+      }),
+      updateTableResponse,
+    );
+    expect(mocks.updateAdminTable).toHaveBeenCalledWith(tableId, {
+      name: "Стол 01",
+      capacity: 4,
+      zoneId,
+      isActive: true,
+    });
+
+    const deleteTableResponse = createResponse();
+    await tableHandler(
+      authenticatedRequest({ method: "DELETE", query: { id: tableId } }),
+      deleteTableResponse,
+    );
+    expect(mocks.deleteAdminTable).toHaveBeenCalledWith(tableId);
+  });
+
+  it("rejects invalid zone, table and assignment payloads", async () => {
+    const zoneResponse = createResponse();
+    await zonesHandler(
+      authenticatedRequest({ method: "POST", query: {}, body: { name: " " } }),
+      zoneResponse,
+    );
+    expect(zoneResponse.status).toHaveBeenCalledWith(400);
+
+    const tableResponse = createResponse();
+    await tablesHandler(
+      authenticatedRequest({
+        method: "POST",
+        query: {},
+        body: { name: "Стол", capacity: 0, zoneId },
+      }),
+      tableResponse,
+    );
+    expect(tableResponse.status).toHaveBeenCalledWith(400);
+
+    const assignmentResponse = createResponse();
+    await reservationTableHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: { id: reservationId },
+        body: { tableId: "table-1" },
+      }),
+      assignmentResponse,
+    );
+    expect(assignmentResponse.status).toHaveBeenCalledWith(400);
+    expect(mocks.createAdminZone).not.toHaveBeenCalled();
+    expect(mocks.createAdminTable).not.toHaveBeenCalled();
+    expect(mocks.reassignAdminReservationTable).not.toHaveBeenCalled();
+  });
+
+  it("returns reservation details and reassigns the table atomically", async () => {
+    const detail = {
+      ...reservation,
+      confirmationCode: "TH-ABC123",
+      createdAt: "2026-11-01T09:00:00.000Z",
+      timezone: "Europe/Moscow",
+      customer: { id: customerId, ...reservation.customer },
+      table: {
+        id: tableId,
+        name: "Стол 02",
+        capacity: 4,
+        isActive: true,
+        zone: { id: zoneId, name: "Основной зал" },
+      },
+    };
+    mocks.getAdminReservationDetail.mockResolvedValue(detail);
+    mocks.reassignAdminReservationTable.mockResolvedValue({
+      ...reservation,
+      table: { name: "Стол 02" },
+    });
+
+    const detailResponse = createResponse();
+    await reservationDetailHandler(
+      authenticatedRequest({ method: "GET", query: { id: reservationId } }),
+      detailResponse,
+    );
+    expect(mocks.getAdminReservationDetail).toHaveBeenCalledWith(reservationId);
+    expect(detailResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: detail,
+    });
+
+    const assignmentResponse = createResponse();
+    await reservationTableHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: { id: reservationId },
+        body: { tableId },
+      }),
+      assignmentResponse,
+    );
+    expect(mocks.reassignAdminReservationTable).toHaveBeenCalledWith(
+      reservationId,
+      tableId,
+    );
+    expect(assignmentResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: { ...reservation, table: { name: "Стол 02" } },
+    });
+  });
+
+  it("maps floor and reassignment domain errors to HTTP statuses", async () => {
+    mocks.deleteAdminZone.mockRejectedValue(
+      new ServiceError("ZONE_HAS_TABLES", "В зоне есть столы", 409),
+    );
+    const zoneResponse = createResponse();
+    await zoneHandler(
+      authenticatedRequest({ method: "DELETE", query: { id: zoneId } }),
+      zoneResponse,
+    );
+    expect(zoneResponse.status).toHaveBeenCalledWith(409);
+    expect(zoneResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: "ZONE_HAS_TABLES" }),
+      }),
+    );
+
+    mocks.reassignAdminReservationTable.mockRejectedValue(
+      new ServiceError("TABLE_CAPACITY_TOO_SMALL", "Мало мест", 409),
+    );
+    const assignmentResponse = createResponse();
+    await reservationTableHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: { id: reservationId },
+        body: { tableId },
+      }),
+      assignmentResponse,
+    );
+    expect(assignmentResponse.status).toHaveBeenCalledWith(409);
+    expect(assignmentResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: "TABLE_CAPACITY_TOO_SMALL" }),
+      }),
+    );
+  });
+
+  it("rejects unsupported methods on the new admin routes", async () => {
+    const settingsResponse = createResponse();
+    await settingsHandler(
+      authenticatedRequest({ method: "DELETE", query: {} }),
+      settingsResponse,
+    );
+    expect(settingsResponse.status).toHaveBeenCalledWith(405);
+
+    const floorResponse = createResponse();
+    await floorHandler(
+      authenticatedRequest({ method: "POST", query: {}, body: {} }),
+      floorResponse,
+    );
+    expect(floorResponse.status).toHaveBeenCalledWith(405);
+
+    const zonesResponse = createResponse();
+    await zonesHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      zonesResponse,
+    );
+    expect(zonesResponse.status).toHaveBeenCalledWith(405);
+
+    const tablesResponse = createResponse();
+    await tablesHandler(
+      authenticatedRequest({ method: "DELETE", query: {} }),
+      tablesResponse,
+    );
+    expect(tablesResponse.status).toHaveBeenCalledWith(405);
   });
 });

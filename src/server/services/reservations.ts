@@ -9,6 +9,10 @@ import { prisma } from "@/lib/prisma";
 import type { CreateReservationInput } from "@/schemas/reservation";
 import { ServiceError } from "@/server/services/errors";
 import {
+  databaseErrorCode,
+  isRetryableTransactionError,
+} from "@/server/services/prisma-errors";
+import {
   blockingReservationFilter,
   expireStalePendingReservations,
   getPendingHoldExpiry,
@@ -41,8 +45,12 @@ function errorCode(error: unknown): string | undefined {
   return typeof error.code === "string" ? error.code : undefined;
 }
 
-function isRetryableTransactionError(error: unknown): boolean {
-  return ["P2034", "40001", "40P01"].includes(errorCode(error) ?? "");
+function isForeignKeyConstraintError(error: unknown): boolean {
+  // A table can be deleted between the availability read and the insert. The
+  // restrictive foreign key rejects the insert; retrying re-evaluates the
+  // table list instead of surfacing a raw database error.
+  const code = databaseErrorCode(error);
+  return code === "P2003" || code === "23503";
 }
 
 function isUniqueConstraintCollision(
@@ -263,6 +271,7 @@ export async function createReservation(
     } catch (error) {
       const retryable =
         isRetryableTransactionError(error) ||
+        isForeignKeyConstraintError(error) ||
         isUniqueConstraintCollision(error, [
           "confirmationCode",
           "normalizedPhone",

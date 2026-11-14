@@ -1,9 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { GetServerSideProps } from "next";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { AdminShell } from "@/features/admin/admin-shell";
+import {
+  availableReservationActions,
+  formatReservationDateTime,
+  reservationActionConfirmation,
+  reservationStatusLabels,
+  reservationStatusOptions,
+  type ActionStatus,
+} from "@/features/admin/reservation-status";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ReservationStatus } from "@/types/reservation";
@@ -35,49 +44,6 @@ export const getServerSideProps: GetServerSideProps<
 
 const searchFormSchema = z.object({ search: z.string().trim().max(100) });
 type SearchFormValues = z.infer<typeof searchFormSchema>;
-
-const statusLabels: Record<ReservationStatus, string> = {
-  PENDING: "Ожидает",
-  CONFIRMED: "Подтверждена",
-  CANCELLED: "Отменена",
-  COMPLETED: "Завершена",
-  NO_SHOW: "Неявка",
-};
-
-const statusOptions: Array<{ value: ReservationStatus | ""; label: string }> = [
-  { value: "", label: "Все статусы" },
-  { value: ReservationStatus.PENDING, label: statusLabels.PENDING },
-  { value: ReservationStatus.CONFIRMED, label: statusLabels.CONFIRMED },
-  { value: ReservationStatus.CANCELLED, label: statusLabels.CANCELLED },
-  { value: ReservationStatus.COMPLETED, label: statusLabels.COMPLETED },
-  { value: ReservationStatus.NO_SHOW, label: statusLabels.NO_SHOW },
-];
-
-type ActionStatus = Exclude<ReservationStatus, "PENDING">;
-
-function availableActions(status: ReservationStatus): ActionStatus[] {
-  if (status === ReservationStatus.PENDING) {
-    return [ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED];
-  }
-  if (status === ReservationStatus.CONFIRMED) {
-    return [
-      ReservationStatus.COMPLETED,
-      ReservationStatus.NO_SHOW,
-      ReservationStatus.CANCELLED,
-    ];
-  }
-  return [];
-}
-
-function formatReservationDateTime(value: string, timezone: string): string {
-  return new Intl.DateTimeFormat("ru-RU", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: timezone,
-  }).format(new Date(value));
-}
 
 function statusError(error: unknown): string {
   if (error instanceof ApiRequestError && error.status === 409) {
@@ -127,7 +93,7 @@ export default function AdminReservationsPage({
     onSuccess: async (reservation) => {
       setNotice({
         kind: "success",
-        message: `Статус изменён: ${statusLabels[reservation.status]}.`,
+        message: `Статус изменён: ${reservationStatusLabels[reservation.status]}.`,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-reservations"] }),
@@ -183,7 +149,7 @@ export default function AdminReservationsPage({
             <select
               className="field-control"
               value={
-                statusOptions.some(({ value }) => value === statusValue)
+                reservationStatusOptions.some(({ value }) => value === statusValue)
                   ? statusValue
                   : ""
               }
@@ -191,7 +157,7 @@ export default function AdminReservationsPage({
                 void setUrlFilters({ status: event.currentTarget.value })
               }
             >
-              {statusOptions.map((option) => (
+              {reservationStatusOptions.map((option) => (
                 <option key={option.value || "all"} value={option.value}>
                   {option.label}
                 </option>
@@ -294,6 +260,8 @@ export default function AdminReservationsPage({
                     statusMutation.variables?.id === reservation.id
                   }
                   onStatusChange={(status) => {
+                    const confirmation = reservationActionConfirmation(status);
+                    if (confirmation && !window.confirm(confirmation)) return;
                     setNotice(null);
                     statusMutation.mutate({ id: reservation.id, status });
                   }}
@@ -320,14 +288,17 @@ function ReservationTableRow({
   isPending,
   onStatusChange,
 }: ReservationTableRowProps) {
-  const actions = availableActions(reservation.status);
+  const actions = availableReservationActions(reservation.status);
 
   return (
     <tr className="align-top">
       <td className="py-4 pr-4">
-        <p className="font-medium text-foreground">
+        <Link
+          href={`/admin/reservations/${encodeURIComponent(reservation.id)}`}
+          className="font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
+        >
           {reservation.customer.name}
-        </p>
+        </Link>
         <p className="mt-1 text-xs text-secondary">
           {reservation.customer.phone}
         </p>
@@ -346,7 +317,7 @@ function ReservationTableRow({
         <span
           className={`status-label status-${reservation.status.toLowerCase()}`}
         >
-          {statusLabels[reservation.status]}
+          {reservationStatusLabels[reservation.status]}
         </span>
       </td>
       <td className="py-4">
@@ -363,7 +334,7 @@ function ReservationTableRow({
               disabled={isPending}
               onClick={() => onStatusChange(status)}
             >
-              {isPending ? "Сохраняем…" : statusLabels[status]}
+              {isPending ? "Сохраняем…" : reservationStatusLabels[status]}
             </button>
           ))}
           {actions.length === 0 && (

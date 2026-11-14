@@ -346,6 +346,34 @@ describe("reservation service", () => {
     expect(fixture.customerUpsert).toHaveBeenCalledTimes(1);
   });
 
+  it("retries when the selected table was deleted concurrently", async () => {
+    const fixture = createTransaction();
+    const transaction = fixture.transaction;
+    let attempts = 0;
+    const database = {
+      $transaction: vi.fn(
+        async (callback: (tx: typeof transaction) => unknown) => {
+          attempts += 1;
+
+          if (attempts === 1) {
+            throw Object.assign(new Error("foreign key"), {
+              code: "P2003",
+            });
+          }
+
+          return callback(transaction);
+        },
+      ),
+    } as unknown as ReservationDatabase;
+
+    await expect(
+      createReservation(input, database, now),
+    ).resolves.toMatchObject({
+      status: ReservationStatus.PENDING,
+    });
+    expect(attempts).toBe(2);
+  });
+
   it("retries a confirmation code collision", async () => {
     const fixture = createTransaction();
     const transaction = fixture.transaction;

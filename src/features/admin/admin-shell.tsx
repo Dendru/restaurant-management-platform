@@ -7,7 +7,7 @@ import type { AuthenticatedStaff } from "@/services/auth";
 
 interface AdminShellProps {
   staffUser: AuthenticatedStaff;
-  active: "dashboard" | "reservations";
+  active: "dashboard" | "reservations" | "floor" | "settings";
   children: ReactNode;
 }
 
@@ -58,13 +58,20 @@ export function AdminShell({ staffUser, active, children }: AdminShellProps) {
             >
               Бронирования
             </Link>
-            <span
-              className="admin-nav-link cursor-not-allowed text-secondary/60"
-              aria-disabled="true"
-              title="Будущий этап"
+            <Link
+              href="/admin/floor"
+              aria-current={active === "floor" ? "page" : undefined}
+              className={`admin-nav-link ${active === "floor" ? "admin-nav-link-active" : ""}`}
             >
-              План зала
-            </span>
+              Зал и столы
+            </Link>
+            <Link
+              href="/admin/settings"
+              aria-current={active === "settings" ? "page" : undefined}
+              className={`admin-nav-link ${active === "settings" ? "admin-nav-link-active" : ""}`}
+            >
+              Настройки
+            </Link>
           </nav>
 
           <div className="order-2 flex items-center gap-3 sm:order-3">

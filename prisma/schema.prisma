@@ -88,7 +88,7 @@ model Reservation {
   createdAt        DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
   restaurant       Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  table            Table?            @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  table            Table?            @relation(fields: [tableId], references: [id], onDelete: Restrict)
   customer         Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
   @@index([restaurantId, startsAt])

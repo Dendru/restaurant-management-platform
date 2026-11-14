@@ -28,9 +28,18 @@ export const updateReservationStatusSchema = z
   .object({ status: reservationStatusSchema })
   .strict();
 
+export const assignReservationTableSchema = z
+  .object({
+    tableId: z.string().uuid("Некорректный идентификатор стола"),
+  })
+  .strict();
+
 export type AdminReservationsQuery = z.infer<
   typeof adminReservationsQuerySchema
 >;
 export type UpdateReservationStatusInput = z.infer<
   typeof updateReservationStatusSchema
+>;
+export type AssignReservationTableInput = z.infer<
+  typeof assignReservationTableSchema
 >;
