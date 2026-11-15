@@ -7,6 +7,7 @@ import reservationTableHandler from "@/pages/api/admin/reservations/[id]/table";
 import statusHandler from "@/pages/api/admin/reservations/[id]/status";
 import settingsHandler from "@/pages/api/admin/settings";
 import floorHandler from "@/pages/api/admin/floor";
+import floorLayoutHandler from "@/pages/api/admin/floor/layout";
 import zonesHandler from "@/pages/api/admin/zones/index";
 import zoneHandler from "@/pages/api/admin/zones/[id]";
 import tablesHandler from "@/pages/api/admin/tables/index";
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   getRestaurantSettings: vi.fn(),
   updateRestaurantSettings: vi.fn(),
   getAdminFloor: vi.fn(),
+  saveAdminFloorLayout: vi.fn(),
   createAdminZone: vi.fn(),
   updateAdminZone: vi.fn(),
   deleteAdminZone: vi.fn(),
@@ -52,6 +54,7 @@ vi.mock("@/server/services/restaurant-settings", () => ({
 }));
 vi.mock("@/server/services/admin-floor", () => ({
   getAdminFloor: mocks.getAdminFloor,
+  saveAdminFloorLayout: mocks.saveAdminFloorLayout,
   createAdminZone: mocks.createAdminZone,
   updateAdminZone: mocks.updateAdminZone,
   deleteAdminZone: mocks.deleteAdminZone,
@@ -407,6 +410,79 @@ describe("admin reservation API", () => {
     expect(mocks.deleteAdminTable).toHaveBeenCalledWith(tableId);
   });
 
+  it("saves the floor layout atomically through the layout endpoint", async () => {
+    const layoutTableId = "00000000-0000-4000-8000-000000000041";
+    const layoutZoneId = "00000000-0000-4000-8000-000000000042";
+    const data = {
+      timezone: "Europe/Moscow",
+      asOf: "2026-11-03T10:00:00.000Z",
+      zones: [],
+      tables: [],
+    };
+    mocks.saveAdminFloorLayout.mockResolvedValue(data);
+
+    const response = createResponse();
+    await floorLayoutHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: {},
+        body: {
+          tables: [
+            {
+              id: layoutTableId,
+              zoneId: layoutZoneId,
+              posX: 120,
+              posY: 80,
+              width: 120,
+              height: 96,
+              shape: "RECT",
+            },
+          ],
+        },
+      }),
+      response,
+    );
+
+    expect(mocks.saveAdminFloorLayout).toHaveBeenCalledWith({
+      tables: [
+        {
+          id: layoutTableId,
+          zoneId: layoutZoneId,
+          posX: 120,
+          posY: 80,
+          width: 120,
+          height: 96,
+          shape: "RECT",
+        },
+      ],
+    });
+    expect(response.json).toHaveBeenCalledWith({ success: true, data });
+
+    const invalidResponse = createResponse();
+    await floorLayoutHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: {},
+        body: {
+          tables: [
+            {
+              id: layoutTableId,
+              zoneId: layoutZoneId,
+              posX: 1150,
+              posY: 80,
+              width: 120,
+              height: 96,
+              shape: "ROUND",
+            },
+          ],
+        },
+      }),
+      invalidResponse,
+    );
+    expect(invalidResponse.status).toHaveBeenCalledWith(400);
+    expect(mocks.saveAdminFloorLayout).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects invalid zone, table and assignment payloads", async () => {
     const zoneResponse = createResponse();
     await zonesHandler(
@@ -583,7 +659,31 @@ describe("admin reservation API", () => {
       authenticatedRequest({ method: "GET", query: {} }),
       hostFloor,
     );
-    expect(hostFloor.status).toHaveBeenCalledWith(403);
+    expect(hostFloor.status).toHaveBeenCalledWith(200);
+
+    const hostLayout = createResponse();
+    await floorLayoutHandler(
+      authenticatedRequest({
+        method: "PATCH",
+        query: {},
+        body: { tables: [] },
+      }),
+      hostLayout,
+    );
+    expect(hostLayout.status).toHaveBeenCalledWith(403);
+    expect(mocks.saveAdminFloorLayout).not.toHaveBeenCalled();
+
+    const hostZone = createResponse();
+    await zonesHandler(
+      authenticatedRequest({
+        method: "POST",
+        query: {},
+        body: { name: "Новая зона" },
+      }),
+      hostZone,
+    );
+    expect(hostZone.status).toHaveBeenCalledWith(403);
+    expect(mocks.createAdminZone).not.toHaveBeenCalled();
 
     const hostReservations = createResponse();
     await reservationsHandler(

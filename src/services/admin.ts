@@ -19,6 +19,7 @@ import type {
 import type {
   CreateTableInput,
   CreateZoneInput,
+  SaveFloorLayoutInput,
   UpdateTableInput,
   UpdateZoneInput,
 } from "@/schemas/floor";
@@ -100,6 +101,16 @@ export async function updateAdminSettings(
 export async function fetchAdminFloor(): Promise<AdminFloorData> {
   const response =
     await apiClient.get<ApiResponse<AdminFloorData>>("/admin/floor");
+  return unwrap(response.data);
+}
+
+export async function saveAdminFloorLayout(
+  input: SaveFloorLayoutInput,
+): Promise<AdminFloorData> {
+  const response = await apiClient.patch<ApiResponse<AdminFloorData>>(
+    "/admin/floor/layout",
+    input,
+  );
   return unwrap(response.data);
 }
 

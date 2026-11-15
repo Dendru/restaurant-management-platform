@@ -1,8 +1,21 @@
-import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import {
+  Prisma,
+  ReservationStatus,
+  type PrismaClient,
+} from "@/generated/prisma/client";
+import {
+  clampTableGeometry,
+  defaultTableGeometry,
+  findAvailableTablePosition,
+  type FloorTableShape,
+  type TableGeometry,
+} from "@/lib/floor-layout";
 import { prisma } from "@/lib/prisma";
 import type {
   CreateTableInput,
   CreateZoneInput,
+  SaveFloorLayoutInput,
+  TableGeometryInput,
   UpdateTableInput,
   UpdateZoneInput,
 } from "@/schemas/floor";
@@ -34,6 +47,27 @@ export interface AdminZoneRow extends AdminZoneSummary {
   activeTableCount: number;
 }
 
+export interface AdminTableLayout {
+  posX: number;
+  posY: number;
+  width: number;
+  height: number;
+  shape: FloorTableShape;
+}
+
+export interface AdminTableOccupancyReservation {
+  id: string;
+  status: ReservationStatus;
+  startsAt: string;
+  endsAt: string;
+  guestCount: number;
+}
+
+export interface AdminTableOccupancy {
+  status: "FREE" | "OCCUPIED";
+  reservation: AdminTableOccupancyReservation | null;
+}
+
 export interface AdminTableRow {
   id: string;
   name: string;
@@ -44,9 +78,13 @@ export interface AdminTableRow {
     name: string;
     isActive: boolean;
   };
+  layout: AdminTableLayout;
+  occupancy: AdminTableOccupancy;
 }
 
 export interface AdminFloorData {
+  timezone: string;
+  asOf: string;
   zones: AdminZoneRow[];
   tables: AdminTableRow[];
 }
@@ -62,8 +100,69 @@ const tableSelection = {
   name: true,
   capacity: true,
   isActive: true,
+  posX: true,
+  posY: true,
+  width: true,
+  height: true,
+  shape: true,
   zone: { select: { id: true, name: true, isActive: true } },
 } as const;
+
+const occupancySelection = {
+  id: true,
+  tableId: true,
+  status: true,
+  startsAt: true,
+  endsAt: true,
+  guestCount: true,
+} as const;
+
+type TableRecord = Prisma.TableGetPayload<{ select: typeof tableSelection }>;
+
+type OccupancyRecord = Prisma.ReservationGetPayload<{
+  select: typeof occupancySelection;
+}>;
+
+function serializeTable(
+  table: TableRecord,
+  occupancy: AdminTableOccupancy,
+): AdminTableRow {
+  return {
+    id: table.id,
+    name: table.name,
+    capacity: table.capacity,
+    isActive: table.isActive,
+    zone: table.zone,
+    layout: {
+      posX: table.posX,
+      posY: table.posY,
+      width: table.width,
+      height: table.height,
+      shape: table.shape,
+    },
+    occupancy,
+  };
+}
+
+function serializeOccupancy(
+  reservation: OccupancyRecord,
+): AdminTableOccupancyReservation {
+  return {
+    id: reservation.id,
+    status: reservation.status,
+    startsAt: reservation.startsAt.toISOString(),
+    endsAt: reservation.endsAt.toISOString(),
+    guestCount: reservation.guestCount,
+  };
+}
+
+function geometryData(geometry: TableGeometry): TableGeometry {
+  return clampTableGeometry(geometry);
+}
+
+function layoutFromInput(layout: TableGeometryInput): TableGeometry {
+  return clampTableGeometry(layout);
+}
 
 function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("code" in error)) {
@@ -123,6 +222,7 @@ async function assertZoneBelongsToRestaurant(
 
 export async function getAdminFloor(
   database: AdminFloorDatabase = prisma,
+  now = new Date(),
 ): Promise<AdminFloorData> {
   const restaurant = await getAdminRestaurant(database);
 
@@ -139,7 +239,39 @@ export async function getAdminFloor(
     }),
   ]);
 
+  const tableIds = tables.map((table) => table.id);
+  const reservations =
+    tableIds.length === 0
+      ? []
+      : await database.reservation.findMany({
+          where: {
+            AND: [
+              { tableId: { in: tableIds } },
+              { startsAt: { lte: now } },
+              { endsAt: { gt: now } },
+              blockingReservationFilter(now),
+            ],
+          },
+          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+          select: occupancySelection,
+        });
+
+  // A table normally has a single active booking, but the data model does not
+  // forbid overlapping rows. The earliest one is enough to mark the table as
+  // occupied and gives the host the most relevant end time.
+  const occupancyByTable = new Map<string, AdminTableOccupancyReservation>();
+  for (const reservation of reservations) {
+    if (reservation.tableId && !occupancyByTable.has(reservation.tableId)) {
+      occupancyByTable.set(
+        reservation.tableId,
+        serializeOccupancy(reservation),
+      );
+    }
+  }
+
   return {
+    timezone: restaurant.timezone,
+    asOf: now.toISOString(),
     zones: zones.map((zone) => {
       const zoneTables = tables.filter((table) => table.zone.id === zone.id);
       return {
@@ -148,7 +280,13 @@ export async function getAdminFloor(
         activeTableCount: zoneTables.filter((table) => table.isActive).length,
       };
     }),
-    tables,
+    tables: tables.map((table) => {
+      const reservation = occupancyByTable.get(table.id) ?? null;
+      return serializeTable(table, {
+        status: reservation ? "OCCUPIED" : "FREE",
+        reservation,
+      });
+    }),
   };
 }
 
@@ -247,17 +385,33 @@ export async function createAdminTable(
   const restaurant = await getAdminRestaurant(database);
   await assertZoneBelongsToRestaurant(database, input.zoneId, restaurant.id);
 
+  let geometry: TableGeometry;
+
+  if (input.layout) {
+    geometry = layoutFromInput(input.layout);
+  } else {
+    const existingTables = await database.table.findMany({
+      where: { zoneId: input.zoneId },
+      select: { posX: true, posY: true, width: true, height: true },
+    });
+    const position = findAvailableTablePosition(existingTables);
+    geometry = defaultTableGeometry(position.posX, position.posY);
+  }
+
   try {
-    return await database.table.create({
+    const table = await database.table.create({
       data: {
         name: input.name,
         capacity: input.capacity,
         isActive: input.isActive,
         zoneId: input.zoneId,
         restaurantId: restaurant.id,
+        ...geometryData(geometry),
       },
       select: tableSelection,
     });
+
+    return serializeTable(table, { status: "FREE", reservation: null });
   } catch (error) {
     if (errorCode(error) === "P2002") {
       throw duplicateNameError("Стол с таким названием уже существует");
@@ -329,7 +483,7 @@ export async function updateAdminTable(
           }
 
           try {
-            return await transaction.table.update({
+            const updated = await transaction.table.update({
               where: { id: table.id },
               data: {
                 name: input.name,
@@ -338,6 +492,26 @@ export async function updateAdminTable(
                 zoneId: input.zoneId,
               },
               select: tableSelection,
+            });
+
+            const activeReservation = await transaction.reservation.findFirst({
+              where: {
+                AND: [
+                  { tableId: table.id },
+                  { startsAt: { lte: now } },
+                  { endsAt: { gt: now } },
+                  blockingReservationFilter(now),
+                ],
+              },
+              orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+              select: occupancySelection,
+            });
+
+            return serializeTable(updated, {
+              status: activeReservation ? "OCCUPIED" : "FREE",
+              reservation: activeReservation
+                ? serializeOccupancy(activeReservation)
+                : null,
             });
           } catch (error) {
             if (errorCode(error) === "P2002") {
@@ -374,10 +548,89 @@ export async function updateAdminTable(
     }
   }
 
-  throw new ServiceError(
-    "BOOKING_CONFLICT",
-    "Не удалось изменить стол",
-    409,
+  throw new ServiceError("BOOKING_CONFLICT", "Не удалось изменить стол", 409);
+}
+
+/**
+ * Saves drag-and-drop layout changes for several tables at once.
+ *
+ * Every table and zone must belong to the managed restaurant. All updates run
+ * in one transaction, so a single invalid row leaves the previous layout fully
+ * intact instead of producing a half-saved floor plan.
+ */
+export async function saveAdminFloorLayout(
+  input: SaveFloorLayoutInput,
+  database: AdminFloorDatabase & AdminFloorMutationDatabase = prisma,
+  now = new Date(),
+): Promise<AdminFloorData> {
+  const tableIds = input.tables.map((table) => table.id);
+
+  if (new Set(tableIds).size !== tableIds.length) {
+    throw new ServiceError(
+      "INVALID_LAYOUT",
+      "Один и тот же стол не может быть сохранён дважды",
+      400,
+    );
+  }
+
+  const zoneIds = [...new Set(input.tables.map((table) => table.zoneId))];
+
+  return database.$transaction(
+    async (transaction) => {
+      const restaurant = await getAdminRestaurant(transaction);
+
+      const zones = await transaction.zone.findMany({
+        where: { restaurantId: restaurant.id, id: { in: zoneIds } },
+        select: { id: true },
+      });
+
+      const foundZoneIds = new Set(zones.map((zone) => zone.id));
+      const missingZoneIds = zoneIds.filter(
+        (zoneId) => !foundZoneIds.has(zoneId),
+      );
+
+      if (missingZoneIds.length > 0) {
+        throw new ServiceError(
+          "INVALID_ZONE",
+          "Зона не найдена в этом ресторане",
+          400,
+          { zoneIds: missingZoneIds },
+        );
+      }
+
+      const tables = await transaction.table.findMany({
+        where: { restaurantId: restaurant.id, id: { in: tableIds } },
+        select: { id: true },
+      });
+
+      const foundTableIds = new Set(tables.map((table) => table.id));
+      const missingTableIds = tableIds.filter(
+        (tableId) => !foundTableIds.has(tableId),
+      );
+
+      if (missingTableIds.length > 0) {
+        throw new ServiceError(
+          "TABLE_NOT_FOUND",
+          "Стол не найден в этом ресторане",
+          404,
+          { tableIds: missingTableIds },
+        );
+      }
+
+      for (const item of input.tables) {
+        const geometry = geometryData(item);
+        await transaction.table.update({
+          where: { id: item.id },
+          data: { zoneId: item.zoneId, ...geometry },
+        });
+      }
+
+      return getAdminFloor(
+        transaction as unknown as AdminFloorDatabase,
+        now,
+      );
+    },
+    { maxWait: 5_000, timeout: 15_000 },
   );
 }
 

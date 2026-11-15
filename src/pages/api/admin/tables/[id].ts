@@ -55,5 +55,5 @@ export default withAdminApiAuth(
       return sendServiceError(response, error);
     }
   },
-  { roles: rolesForPermission("floor") },
+  { roles: rolesForPermission("floorManage") },
 );

@@ -18,13 +18,14 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
 
 export const STAFF_ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
   OWNER: "Полный доступ: бронирования, зал, настройки и сотрудники.",
-  MANAGER: "Бронирования, гости, зоны и столы. Без настроек и сотрудников.",
-  HOST: "Бронирования и гости. Без зала, настроек и сотрудников.",
+  MANAGER: "Бронирования, гости, схема зала. Без настроек и сотрудников.",
+  HOST: "Бронирования, гости и просмотр схемы зала. Без изменений зала.",
 };
 
 export const ADMIN_PERMISSIONS = {
   reservations: STAFF_ROLES,
-  floor: ["OWNER", "MANAGER"],
+  floor: STAFF_ROLES,
+  floorManage: ["OWNER", "MANAGER"],
   settings: ["OWNER"],
   staff: ["OWNER"],
 } as const satisfies Record<string, readonly StaffRole[]>;

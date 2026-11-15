@@ -13,18 +13,21 @@ const expected: Record<StaffRole, Record<AdminPermission, boolean>> = {
   OWNER: {
     reservations: true,
     floor: true,
+    floorManage: true,
     settings: true,
     staff: true,
   },
   MANAGER: {
     reservations: true,
     floor: true,
+    floorManage: true,
     settings: false,
     staff: false,
   },
   HOST: {
     reservations: true,
-    floor: false,
+    floor: true,
+    floorManage: false,
     settings: false,
     staff: false,
   },
@@ -48,7 +51,12 @@ describe("staff role matrix", () => {
   it("keeps settings and staff management owner-only", () => {
     expect(rolesForPermission("settings")).toEqual(["OWNER"]);
     expect(rolesForPermission("staff")).toEqual(["OWNER"]);
-    expect(rolesForPermission("floor")).toEqual(["OWNER", "MANAGER"]);
+    expect(rolesForPermission("floor")).toEqual([
+      "OWNER",
+      "MANAGER",
+      "HOST",
+    ]);
+    expect(rolesForPermission("floorManage")).toEqual(["OWNER", "MANAGER"]);
     expect(rolesForPermission("reservations")).toEqual([
       "OWNER",
       "MANAGER",
@@ -56,9 +64,17 @@ describe("staff role matrix", () => {
     ]);
   });
 
+  it("lets hosts read the floor without managing it", () => {
+    expect(roleHasPermission("HOST", "floor")).toBe(true);
+    expect(roleHasPermission("HOST", "floorManage")).toBe(false);
+    expect(roleHasPermission("MANAGER", "floorManage")).toBe(true);
+    expect(roleHasPermission("OWNER", "floorManage")).toBe(true);
+  });
+
   it("defines only the coarse permission keys", () => {
     expect(Object.keys(ADMIN_PERMISSIONS).sort()).toEqual([
       "floor",
+      "floorManage",
       "reservations",
       "settings",
       "staff",

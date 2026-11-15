@@ -4,7 +4,12 @@ import type { GetServerSideProps } from "next";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AdminShell } from "@/features/admin/admin-shell";
-import { rolesForPermission } from "@/lib/staff-roles";
+import { FloorPlan } from "@/features/admin/floor-plan";
+import {
+  roleHasPermission,
+  rolesForPermission,
+} from "@/lib/staff-roles";
+import type { SaveFloorLayoutInput } from "@/schemas/floor";
 import { updateTableSchema, updateZoneSchema } from "@/schemas/floor";
 import {
   createAdminTable,
@@ -12,6 +17,7 @@ import {
   deleteAdminTable,
   deleteAdminZone,
   fetchAdminFloor,
+  saveAdminFloorLayout,
   updateAdminTable,
   updateAdminZone,
 } from "@/services/admin";
@@ -72,9 +78,13 @@ function floorError(error: unknown): string {
 
 export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
   const queryClient = useQueryClient();
+  const canManageFloor = roleHasPermission(staffUser.role, "floorManage");
   const floorQuery = useQuery({
     queryKey: ["admin-floor"],
     queryFn: fetchAdminFloor,
+    // Occupancy changes as reservations start and end, so keep the visible
+    // plan reasonably fresh even if the page stays open for a whole shift.
+    refetchInterval: 60_000,
   });
   const [notice, setNotice] = useState<{
     kind: "success" | "error";
@@ -117,6 +127,13 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
       queryClient.invalidateQueries({ queryKey: ["admin-settings"] }),
       queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] }),
     ]);
+  }
+
+  async function saveLayout(input: SaveFloorLayoutInput) {
+    const data = await saveAdminFloorLayout(input);
+    queryClient.setQueryData(["admin-floor"], data);
+    setNotice({ kind: "success", message: "Схема зала сохранена." });
+    return data;
   }
 
   const zoneMutation = useMutation({
@@ -216,6 +233,14 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
     deleteZoneMutation.mutate(zone.id);
   }
 
+  function scrollToTableForm() {
+    window.setTimeout(() => {
+      document
+        .getElementById("table-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 0);
+  }
+
   function startTableEdit(table: AdminTableRow) {
     setNotice(null);
     setEditingTableId(table.id);
@@ -225,12 +250,17 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
       zoneId: table.zone.id,
       isActive: table.isActive,
     });
+    scrollToTableForm();
   }
 
-  function startTableCreate() {
+  function startTableCreate(zoneId?: string) {
     setNotice(null);
     setEditingTableId(null);
-    tableForm.reset({ ...emptyTableForm, zoneId: zones[0]?.id ?? "" });
+    tableForm.reset({
+      ...emptyTableForm,
+      zoneId: zoneId ?? zones[0]?.id ?? "",
+    });
+    scrollToTableForm();
   }
 
   function deleteTable(table: AdminTableRow) {
@@ -294,7 +324,36 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
       )}
 
       {floorQuery.data && (
-        <div className="mt-8 grid gap-8 lg:grid-cols-2">
+        <>
+          <section aria-labelledby="floor-plan-title" className="mt-8">
+            <div className="border-b border-border pb-4">
+              <p className="eyebrow">Живая схема</p>
+              <h2
+                id="floor-plan-title"
+                className="mt-1 font-serif text-2xl"
+              >
+                План зала
+              </h2>
+              <p className="mt-2 max-w-3xl text-sm text-secondary">
+                Расположение столов сохраняется на сервере. Цвет стола
+                показывает занятость по текущим бронированиям; данные
+                обновляются автоматически.
+              </p>
+            </div>
+            <div className="mt-4">
+              <FloorPlan
+                data={floorQuery.data}
+                canEdit={canManageFloor}
+                onSave={saveLayout}
+                onCreateTable={startTableCreate}
+                onEditTable={startTableEdit}
+                onDeleteTable={deleteTable}
+              />
+            </div>
+          </section>
+
+          <div className="mt-10 grid gap-8 lg:grid-cols-2">
+
           <section aria-labelledby="zones-title">
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
               <div>
@@ -303,20 +362,23 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
                   Зоны
                 </h2>
               </div>
-              <button
-                type="button"
-                className="button-secondary min-h-9 px-3 py-1.5 text-xs"
-                onClick={startZoneCreate}
-              >
-                Новая зона
-              </button>
+              {canManageFloor && (
+                <button
+                  type="button"
+                  className="button-secondary min-h-9 px-3 py-1.5 text-xs"
+                  onClick={startZoneCreate}
+                >
+                  Новая зона
+                </button>
+              )}
             </div>
 
-            <form
-              onSubmit={submitZone}
-              noValidate
-              className="mt-4 border border-border bg-white p-4"
-            >
+            {canManageFloor && (
+              <form
+                onSubmit={submitZone}
+                noValidate
+                className="mt-4 border border-border bg-white p-4"
+              >
               <p className="text-sm font-semibold">
                 {editingZoneId ? "Редактирование зоны" : "Создание зоны"}
               </p>
@@ -366,7 +428,8 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
                   </button>
                 )}
               </div>
-            </form>
+              </form>
+            )}
 
             {zones.length === 0 ? (
               <p className="border-b border-border py-6 text-sm text-secondary">
@@ -385,29 +448,31 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
                           {zone.isActive ? "зона активна" : "зона отключена"}
                         </p>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                          disabled={busy}
-                          onClick={() => startZoneEdit(zone)}
-                        >
-                          Изменить
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                          disabled={busy || zone.tableCount > 0}
-                          title={
-                            zone.tableCount > 0
-                              ? "Сначала удалите или перенесите столы"
-                              : undefined
-                          }
-                          onClick={() => deleteZone(zone)}
-                        >
-                          Удалить
-                        </button>
-                      </div>
+                      {canManageFloor && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                            disabled={busy}
+                            onClick={() => startZoneEdit(zone)}
+                          >
+                            Изменить
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                            disabled={busy || zone.tableCount > 0}
+                            title={
+                              zone.tableCount > 0
+                                ? "Сначала удалите или перенесите столы"
+                                : undefined
+                            }
+                            onClick={() => deleteZone(zone)}
+                          >
+                            Удалить
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -423,27 +488,30 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
                   Столы
                 </h2>
               </div>
-              <button
-                type="button"
-                className="button-secondary min-h-9 px-3 py-1.5 text-xs"
-                onClick={startTableCreate}
-                disabled={zones.length === 0}
-                title={
-                  zones.length === 0
-                    ? "Сначала создайте хотя бы одну зону"
-                    : undefined
-                }
-              >
-                Новый стол
-              </button>
+              {canManageFloor && (
+                <button
+                  type="button"
+                  className="button-secondary min-h-9 px-3 py-1.5 text-xs"
+                  onClick={() => startTableCreate()}
+                  disabled={zones.length === 0}
+                  title={
+                    zones.length === 0
+                      ? "Сначала создайте хотя бы одну зону"
+                      : undefined
+                  }
+                >
+                  Новый стол
+                </button>
+              )}
             </div>
 
             {zones.length === 0 ? (
               <p className="mt-4 border border-border bg-white p-4 text-sm text-secondary">
                 Чтобы добавить стол, сначала создайте зону.
               </p>
-            ) : (
+            ) : canManageFloor ? (
               <form
+                id="table-form"
                 onSubmit={submitTable}
                 noValidate
                 className="mt-4 border border-border bg-white p-4"
@@ -534,13 +602,17 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
                       type="button"
                       className="button-secondary min-h-9 px-3 py-1.5 text-xs"
                       disabled={busy}
-                      onClick={startTableCreate}
+                      onClick={() => startTableCreate()}
                     >
                       Отмена
                     </button>
                   )}
                 </div>
               </form>
+            ) : (
+              <p className="mt-4 border border-border bg-white p-4 text-sm text-secondary">
+                Добавлять и изменять столы могут владелец и менеджер.
+              </p>
             )}
 
             {tables.length === 0 ? (
@@ -565,31 +637,34 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
                           {table.zone.name} · {table.capacity} мест
                         </p>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                          disabled={busy}
-                          onClick={() => startTableEdit(table)}
-                        >
-                          Изменить
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                          disabled={busy}
-                          onClick={() => deleteTable(table)}
-                        >
-                          Удалить
-                        </button>
-                      </div>
+                      {canManageFloor && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                            disabled={busy}
+                            onClick={() => startTableEdit(table)}
+                          >
+                            Изменить
+                          </button>
+                          <button
+                            type="button"
+                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                            disabled={busy}
+                            onClick={() => deleteTable(table)}
+                          >
+                            Удалить
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </li>
                 ))}
               </ul>
             )}
           </section>
-        </div>
+          </div>
+        </>
       )}
     </AdminShell>
   );

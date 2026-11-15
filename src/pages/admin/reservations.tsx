@@ -98,6 +98,7 @@ export default function AdminReservationsPage({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-reservations"] }),
         queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-floor"] }),
       ]);
     },
     onError: (error) =>

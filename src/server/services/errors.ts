@@ -23,6 +23,7 @@ export type ServiceErrorCode =
   | "ZONE_NOT_FOUND"
   | "TABLE_NOT_FOUND"
   | "INVALID_ZONE"
+  | "INVALID_LAYOUT"
   | "DUPLICATE_NAME"
   | "ZONE_HAS_TABLES"
   | "TABLE_HAS_RESERVATIONS"

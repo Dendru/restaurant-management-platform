@@ -223,6 +223,47 @@ body {
   color: #55524c;
 }
 
+.floor-canvas {
+  background-color: #fcfbf8;
+  background-image:
+    linear-gradient(rgb(200 150 62 / 8%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(200 150 62 / 8%) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.floor-table {
+  border-color: #c9c4ba;
+  background: var(--surface);
+  color: var(--foreground);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.floor-table:hover {
+  border-color: var(--primary);
+  background: #fdfbf7;
+}
+
+.floor-table-occupied {
+  border-color: var(--primary);
+  background: #fbf0dd;
+  color: #6f4d12;
+}
+
+.floor-table-inactive {
+  border-style: dashed;
+  background: #f3f2ef;
+  color: #77736c;
+}
+
+.floor-table-selected {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(200 150 62 / 15%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
