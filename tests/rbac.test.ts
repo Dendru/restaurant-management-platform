@@ -14,6 +14,7 @@ const expected: Record<StaffRole, Record<AdminPermission, boolean>> = {
     reservations: true,
     floor: true,
     floorManage: true,
+    analytics: true,
     settings: true,
     staff: true,
   },
@@ -21,6 +22,7 @@ const expected: Record<StaffRole, Record<AdminPermission, boolean>> = {
     reservations: true,
     floor: true,
     floorManage: true,
+    analytics: true,
     settings: false,
     staff: false,
   },
@@ -28,6 +30,7 @@ const expected: Record<StaffRole, Record<AdminPermission, boolean>> = {
     reservations: true,
     floor: true,
     floorManage: false,
+    analytics: false,
     settings: false,
     staff: false,
   },
@@ -57,6 +60,7 @@ describe("staff role matrix", () => {
       "HOST",
     ]);
     expect(rolesForPermission("floorManage")).toEqual(["OWNER", "MANAGER"]);
+    expect(rolesForPermission("analytics")).toEqual(["OWNER", "MANAGER"]);
     expect(rolesForPermission("reservations")).toEqual([
       "OWNER",
       "MANAGER",
@@ -71,8 +75,15 @@ describe("staff role matrix", () => {
     expect(roleHasPermission("OWNER", "floorManage")).toBe(true);
   });
 
+  it("keeps analytics away from hosts", () => {
+    expect(roleHasPermission("HOST", "analytics")).toBe(false);
+    expect(roleHasPermission("MANAGER", "analytics")).toBe(true);
+    expect(roleHasPermission("OWNER", "analytics")).toBe(true);
+  });
+
   it("defines only the coarse permission keys", () => {
     expect(Object.keys(ADMIN_PERMISSIONS).sort()).toEqual([
+      "analytics",
       "floor",
       "floorManage",
       "reservations",

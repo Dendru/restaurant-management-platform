@@ -12,7 +12,13 @@ import type { AuthenticatedStaff } from "@/services/auth";
 
 interface AdminShellProps {
   staffUser: AuthenticatedStaff;
-  active: "dashboard" | "reservations" | "floor" | "settings" | "staff";
+  active:
+    | "dashboard"
+    | "reservations"
+    | "floor"
+    | "analytics"
+    | "settings"
+    | "staff";
   children: ReactNode;
 }
 
@@ -41,6 +47,12 @@ const navItems: ShellNavItem[] = [
     label: "Зал и столы",
     active: "floor",
     permission: "floor",
+  },
+  {
+    href: "/admin/analytics",
+    label: "Аналитика",
+    active: "analytics",
+    permission: "analytics",
   },
   {
     href: "/admin/settings",

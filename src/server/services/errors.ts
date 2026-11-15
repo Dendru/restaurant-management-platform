@@ -27,7 +27,8 @@ export type ServiceErrorCode =
   | "DUPLICATE_NAME"
   | "ZONE_HAS_TABLES"
   | "TABLE_HAS_RESERVATIONS"
-  | "TABLE_CAPACITY_TOO_SMALL";
+  | "TABLE_CAPACITY_TOO_SMALL"
+  | "INVALID_ANALYTICS_RANGE";
 
 export class ServiceError extends Error {
   constructor(

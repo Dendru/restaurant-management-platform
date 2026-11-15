@@ -4,7 +4,7 @@
 
 ## Статус
 
-- Текущий этап: **5.2 завершён — интерактивный Floor Plan**
+- Текущий этап: **5.3 завершён — аналитика и статистика ресторана**
 - Следующий этап: определяется планом проекта
 - Авторизация и роли: cookie хранит только id сотрудника; роль и активность
   перечитываются из БД на каждом запросе.
@@ -22,7 +22,7 @@
 - Next.js 16.4.3, Pages Router, React 19, TypeScript (`strict`)
 - Tailwind CSS v4 (`@import "tailwindcss"`, токены через `@theme`)
 - Axios, TanStack Query, React Hook Form, Zod, `@hookform/resolvers`
-- Recharts — графики дашборда (этап 4)
+- Recharts — графики аналитики (этап 5.3)
 - Prisma 7.10.1 + `@prisma/adapter-pg` + PostgreSQL 14; локальная база `tablehouse`
 - `dotenv` — явная загрузка `.env` конфигурацией Prisma CLI
 - Prisma Client сгенерирован в `src/generated/prisma`; singleton-модуль — `src/lib/prisma.ts`
@@ -151,6 +151,55 @@
   столов сохранены; новый стол без координат сервер ставит на свободный слот.
 - Перед миграцией сделаны `pg_dump` резервные копии dev и test баз.
 
+### Аналитика этапа 5.3
+
+- Право `analytics` добавлено в `src/lib/staff-roles.ts`: OWNER и MANAGER.
+  HOST не видит пункт «Аналитика» в `AdminShell`; API возвращает `403`, SSR
+  страница перенаправляет на `/admin?forbidden=1`.
+- `src/server/services/analytics-time.ts` — границы периода и локальные бакеты:
+  `resolveLocalDateRange` строит полуоткрытый `[start, endExclusive)` из двух
+  локальных дат (обе включительно) в `Restaurant.timezone`;
+  `resolveTrailingLocalDates` считает последние N локальных дней, включая
+  сегодняшний по ресторану; `getLocalDateParts` возвращает локальные дату,
+  день недели (0 = понедельник) и час. Локальная полночь разрешается Temporal
+  с `disambiguation: "compatible"`, поэтому DST-переход ровно в полночь не
+  ломает непрерывность интервала.
+- `src/server/services/admin-analytics.ts` — `getAdminAnalytics`.
+  Пресеты 7/30/90 дней разрешаются на сервере (клиент не знает TZ). Перед
+  агрегацией вызывается `expireStalePendingReservations` в границах периода:
+  просроченный `PENDING` не считается ожидающим и не попадает в гостей.
+  Затем два запроса параллельно: `findMany` по `startsAt` в `[start, end)` с
+  минимальным `select` (`startsAt`, `status`, `guestCount`) и `count` по
+  `createdAt` в тех же границах. Агрегация выполняется в памяти процесса, в
+  браузер уходят только готовые ряды и счётчики.
+- Семантика показателей:
+  - `bookings` — все брони с визитом в периоде, независимо от статуса.
+  - `statusCounts` — текущие статусы этих же броней.
+  - `created` — брони, созданные в периоде; отдельный показатель, не
+    складывается с визитами.
+  - `guests` — сумма `guestCount` по `PENDING` (активный hold), `CONFIRMED` и
+    `COMPLETED`; `averageGuests` — она же, делённая на `expectedBookings`
+    (0 при отсутствии таких броней).
+  - `cancelRate`/`noShowRate` — проценты от `bookings`, один знак после запятой.
+  - `daily` — заполненный нулями ряд на каждый локальный день периода, с
+    `total` и `confirmed`; `weekdays` — 7 элементов, `hours` — 24 элемента,
+    тоже нулевые при отсутствии данных.
+- API `GET /api/admin/analytics`: Zod-схема `adminAnalyticsQuerySchema`
+  принимает либо `range` (`7d`/`30d`/`90d`), либо пару `from`/`to`; смешивать
+  нельзя, неполная пара и `from > to` отклоняются с 400. Верхняя граница
+  диапазона — 366 дней (`INVALID_ANALYTICS_RANGE`). Query строгая: лишние
+  параметры, включая `restaurantId`, отклоняются. `restaurantId` берётся
+  только из `getAdminRestaurant` по авторизованной сессии.
+- UI `/admin/analytics`: пресеты и произвольный диапазон через query-параметры,
+  KPI-карточки, пояснения семантики, состояния загрузки/ошибки/пустого периода
+  и нулевые значения. Графики (Recharts) подключаются через `next/dynamic` с
+  `ssr: false`, чтобы измеритель контейнера работал только в браузере.
+- Миграции не требовались: используются существующие поля `Reservation`
+  (`startsAt`, `createdAt`, `status`, `guestCount`, `holdExpiresAt`).
+- Проверки этапа: `npm test` (37 файлов, 255 тестов), `npm run typecheck`,
+  `npm run lint`, `npm run build` — пройдены. Агрегация дополнительно сверена
+  с dev-базой на пресете 7 дней и диапазоне `2026-01-01..2026-11-15`.
+
 ### Бронирование
 
 - Публичное создание ставит статус `PENDING`
@@ -267,6 +316,24 @@
 - HTTP smoke flow с локальной тестовой учётной записью: login 200, `/me` возвращает только identity, logout 200 и удаляющий cookie, `/me` без cookie возвращает 401; ответ не содержит `passwordHash`.
 - Последний полный `npm test`: 68 тестов пройдено, 0 пропущено.
 - `npx prisma validate`, `npm run typecheck`, `npm run lint`, `npm test` и `npm run build` — проверены для этапа 4.1.
+
+### Проверки этапа 5.3
+
+- `analytics-time.test.ts`: полуоткрытые границы, включительные локальные даты,
+  переходы DST весной и осенью, несуществующая/повторяющаяся полночь,
+  ограничение в 366 дней, локальные дата/день недели/час.
+- `admin-analytics.test.ts`: агрегация KPI и статусов, фильтрация по дате визита,
+  пустой период с нулевыми рядами, произвольный диапазон, просроченный
+  `PENDING` → `CANCELLED`, изоляция по `restaurantId`, отказ на некорректных
+  диапазонах до запросов к БД, локальная полночь.
+- `tests/admin-api.test.ts`: пресеты и произвольные даты, 400 на неполные и
+  обратные диапазоны, 405 на `POST`, HOST → `403` без вызова сервиса,
+  MANAGER/OWNER → `200`.
+- `tests/rbac.test.ts` и `src/schemas/admin.test.ts`: право `analytics`, строгая
+  схема запроса, запрет `restaurantId` от клиента.
+- Итог: `npm test` — 37 файлов, 255 тестов; `npm run typecheck`, `npm run lint`,
+  `npm run build` — пройдены; в сборке присутствуют `/admin/analytics` и
+  `/api/admin/analytics`.
 
 ## Следующие этапы
 

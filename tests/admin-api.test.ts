@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import dashboardHandler from "@/pages/api/admin/dashboard";
+import analyticsHandler from "@/pages/api/admin/analytics";
 import reservationsHandler from "@/pages/api/admin/reservations";
 import reservationDetailHandler from "@/pages/api/admin/reservations/[id]/index";
 import reservationTableHandler from "@/pages/api/admin/reservations/[id]/table";
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentStaffUser: vi.fn(),
   isSameOriginRequest: vi.fn(() => true),
   getAdminDashboard: vi.fn(),
+  getAdminAnalytics: vi.fn(),
   listAdminReservations: vi.fn(),
   updateAdminReservationStatus: vi.fn(),
   getAdminReservationDetail: vi.fn(),
@@ -51,6 +53,9 @@ vi.mock("@/server/services/admin-reservations", () => ({
 vi.mock("@/server/services/restaurant-settings", () => ({
   getRestaurantSettings: mocks.getRestaurantSettings,
   updateRestaurantSettings: mocks.updateRestaurantSettings,
+}));
+vi.mock("@/server/services/admin-analytics", () => ({
+  getAdminAnalytics: mocks.getAdminAnalytics,
 }));
 vi.mock("@/server/services/admin-floor", () => ({
   getAdminFloor: mocks.getAdminFloor,
@@ -127,6 +132,82 @@ describe("admin reservation API", () => {
     expect(listResponse.status).toHaveBeenCalledWith(401);
     expect(mocks.getAdminDashboard).not.toHaveBeenCalled();
     expect(mocks.listAdminReservations).not.toHaveBeenCalled();
+  });
+
+  it("forwards preset and custom analytics periods to the service", async () => {
+    const analytics = {
+      timezone: "Europe/Moscow",
+      from: "2026-11-01",
+      to: "2026-11-03",
+      days: 3,
+      asOf: "2026-11-10T12:00:00.000Z",
+      totals: {
+        bookings: 0,
+        created: 0,
+        guests: 0,
+        averageGuests: 0,
+        cancelRate: 0,
+        noShowRate: 0,
+        expectedBookings: 0,
+      },
+      statusCounts: {
+        PENDING: 0,
+        CONFIRMED: 0,
+        CANCELLED: 0,
+        COMPLETED: 0,
+        NO_SHOW: 0,
+      },
+      daily: [],
+      weekdays: [],
+      hours: [],
+    };
+    mocks.getAdminAnalytics.mockResolvedValue(analytics);
+
+    const presetResponse = createResponse();
+    await analyticsHandler(
+      authenticatedRequest({ method: "GET", query: { range: "30d" } }),
+      presetResponse,
+    );
+    expect(mocks.getAdminAnalytics).toHaveBeenCalledWith({ range: "30d" });
+    expect(presetResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: analytics,
+    });
+
+    const customResponse = createResponse();
+    await analyticsHandler(
+      authenticatedRequest({
+        method: "GET",
+        query: { from: "2026-11-01", to: "2026-11-03" },
+      }),
+      customResponse,
+    );
+    expect(mocks.getAdminAnalytics).toHaveBeenLastCalledWith({
+      from: "2026-11-01",
+      to: "2026-11-03",
+    });
+  });
+
+  it("rejects malformed analytics periods before the service runs", async () => {
+    const invalidQueries: Array<Record<string, string>> = [
+      { range: "1y" },
+      { from: "2026-11-01" },
+      { to: "2026-11-01" },
+      { from: "2026-11-05", to: "2026-11-01" },
+      { range: "7d", from: "2026-11-01", to: "2026-11-02" },
+      { from: "2026-02-30", to: "2026-03-01" },
+    ];
+
+    for (const query of invalidQueries) {
+      const response = createResponse();
+      await analyticsHandler(
+        authenticatedRequest({ method: "GET", query }),
+        response,
+      );
+      expect(response.status).toHaveBeenLastCalledWith(400);
+    }
+
+    expect(mocks.getAdminAnalytics).not.toHaveBeenCalled();
   });
 
   it("validates and forwards reservation filters", async () => {
@@ -605,6 +686,13 @@ describe("admin reservation API", () => {
   });
 
   it("rejects unsupported methods on the new admin routes", async () => {
+    const analyticsResponse = createResponse();
+    await analyticsHandler(
+      authenticatedRequest({ method: "POST", query: {}, body: {} }),
+      analyticsResponse,
+    );
+    expect(analyticsResponse.status).toHaveBeenCalledWith(405);
+
     const settingsResponse = createResponse();
     await settingsHandler(
       authenticatedRequest({ method: "DELETE", query: {} }),
@@ -641,6 +729,7 @@ describe("admin reservation API", () => {
       timezone: "Europe/Moscow",
       reservations: [],
     });
+    mocks.getAdminAnalytics.mockResolvedValue({ timezone: "Europe/Moscow" });
 
     mocks.getCurrentStaffUser.mockResolvedValue({
       ...staff,
@@ -692,6 +781,14 @@ describe("admin reservation API", () => {
     );
     expect(hostReservations.status).toHaveBeenCalledWith(200);
 
+    const hostAnalytics = createResponse();
+    await analyticsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      hostAnalytics,
+    );
+    expect(hostAnalytics.status).toHaveBeenCalledWith(403);
+    expect(mocks.getAdminAnalytics).not.toHaveBeenCalled();
+
     mocks.getCurrentStaffUser.mockResolvedValue({
       ...staff,
       role: "MANAGER",
@@ -718,6 +815,13 @@ describe("admin reservation API", () => {
     );
     expect(managerReservations.status).toHaveBeenCalledWith(200);
 
+    const managerAnalytics = createResponse();
+    await analyticsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      managerAnalytics,
+    );
+    expect(managerAnalytics.status).toHaveBeenCalledWith(200);
+
     mocks.getCurrentStaffUser.mockResolvedValue(staff);
 
     const ownerSettings = createResponse();
@@ -733,5 +837,12 @@ describe("admin reservation API", () => {
       ownerFloor,
     );
     expect(ownerFloor.status).toHaveBeenCalledWith(200);
+
+    const ownerAnalytics = createResponse();
+    await analyticsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      ownerAnalytics,
+    );
+    expect(ownerAnalytics.status).toHaveBeenCalledWith(200);
   });
 });

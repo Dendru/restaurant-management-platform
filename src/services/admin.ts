@@ -9,9 +9,11 @@ import type {
   AdminTableRow,
   AdminZoneSummary,
 } from "@/server/services/admin-floor";
+import type { AdminAnalyticsData } from "@/server/services/admin-analytics";
 import type { AdminRestaurantSettings } from "@/server/services/restaurant-settings";
 import { apiClient } from "@/lib/api-client";
 import type {
+  AdminAnalyticsQuery,
   AdminReservationsQuery,
   AssignReservationTableInput,
   UpdateReservationStatusInput,
@@ -37,6 +39,16 @@ export async function fetchAdminDashboard(
   const response = await apiClient.get<ApiResponse<AdminDashboardData>>(
     "/admin/dashboard",
     { params: date ? { date } : undefined },
+  );
+  return unwrap(response.data);
+}
+
+export async function fetchAdminAnalytics(
+  query: AdminAnalyticsQuery,
+): Promise<AdminAnalyticsData> {
+  const response = await apiClient.get<ApiResponse<AdminAnalyticsData>>(
+    "/admin/analytics",
+    { params: query },
   );
   return unwrap(response.data);
 }

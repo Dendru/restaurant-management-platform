@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminAnalyticsQuerySchema,
   assignReservationTableSchema,
   reservationIdSchema,
 } from "@/schemas/admin";
@@ -192,6 +193,70 @@ describe("floor schemas", () => {
   it("requires a UUID for zone identifiers", () => {
     expect(zoneIdSchema.safeParse(zoneId).success).toBe(true);
     expect(zoneIdSchema.safeParse("zone-1").success).toBe(false);
+  });
+});
+
+describe("analytics query schema", () => {
+  it("accepts a preset range", () => {
+    expect(adminAnalyticsQuerySchema.parse({ range: "30d" })).toEqual({
+      range: "30d",
+    });
+    expect(adminAnalyticsQuerySchema.parse({})).toEqual({});
+  });
+
+  it("accepts a custom inclusive date range", () => {
+    expect(
+      adminAnalyticsQuerySchema.parse({
+        from: "2026-11-01",
+        to: "2026-11-30",
+      }),
+    ).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+  });
+
+  it("rejects unknown presets and malformed dates", () => {
+    expect(
+      adminAnalyticsQuerySchema.safeParse({ range: "1y" }).success,
+    ).toBe(false);
+    expect(
+      adminAnalyticsQuerySchema.safeParse({
+        from: "2026-02-30",
+        to: "2026-03-01",
+      }).success,
+    ).toBe(false);
+    expect(
+      adminAnalyticsQuerySchema.safeParse({ range: "7d", extra: true }).success,
+    ).toBe(false);
+    expect(
+      adminAnalyticsQuerySchema.safeParse({
+        range: "7d",
+        restaurantId: "restaurant-other",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires both custom dates and forbids mixing them with a preset", () => {
+    expect(
+      adminAnalyticsQuerySchema.safeParse({ from: "2026-11-01" }).success,
+    ).toBe(false);
+    expect(
+      adminAnalyticsQuerySchema.safeParse({ to: "2026-11-01" }).success,
+    ).toBe(false);
+    expect(
+      adminAnalyticsQuerySchema.safeParse({
+        range: "7d",
+        from: "2026-11-01",
+        to: "2026-11-07",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a range whose start is after its end", () => {
+    expect(
+      adminAnalyticsQuerySchema.safeParse({
+        from: "2026-11-30",
+        to: "2026-11-01",
+      }).success,
+    ).toBe(false);
   });
 });
 
