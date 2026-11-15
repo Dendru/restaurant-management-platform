@@ -16,23 +16,70 @@
 
 ## Требования
 
-- Node.js 22.12.0 или новее
-- Локальный PostgreSQL 14 и созданная база `tablehouse`
-- `DATABASE_URL` в локальном `.env` указывает на эту базу
+- Node.js 22.12.0 или новее (проверяется полем `engines` в `package.json`)
+- npm (репозиторий содержит `package-lock.json`, установка — через `npm ci` или `npm install`)
+- PostgreSQL 14; для интеграционных тестов нужна отдельная база `tablehouse_test`
+
+## Переменные окружения
+
+Скопируйте `.env.example` в `.env` и заполните значения. `.env` не коммитится.
+
+| Переменная            | Обязательна | Назначение                                                                 |
+| --------------------- | ----------- | -------------------------------------------------------------------------- |
+| `DATABASE_URL`        | да          | Строка подключения PostgreSQL для приложения, Prisma и seed.                |
+| `SESSION_SECRET`      | да          | Ключ шифрования cookie сессии сотрудника, минимум 32 символа.              |
+| `TEST_DATABASE_URL`   | для тестов  | Отдельная база `tablehouse_test`; без неё интеграционные тесты пропускаются. |
+| `SEED_STAFF_PASSWORD` | нет         | Пароль seed-пользователя `manager@tablehouse.test` (16–128 символов).       |
+| `SEED_BASE_DATE`      | нет         | Дата `YYYY-MM-DD`, относительно которой генерируются данные seed.          |
+| `TRUSTED_PROXY_HOPS`  | нет         | Количество доверенных reverse proxy перед приложением; по умолчанию `0`.    |
+
+Обязательные переменные проверяются централизованно в `src/lib/env.ts` при старте сервера (`src/instrumentation.ts`) и при создании Prisma Client. Сообщения об ошибках содержат только имена переменных и требования к формату — значения и секреты в логи не попадают.
+
+Сгенерировать `SESSION_SECRET`:
+
+```bash
+node --input-type=module -e "import { randomBytes } from 'node:crypto'; process.stdout.write(randomBytes(32).toString('base64url'))"
+```
+
+## Настройка PostgreSQL
+
+Создайте основную и тестовую базы (имена можно изменить, но `TEST_DATABASE_URL` обязан указывать именно на базу `tablehouse_test`):
+
+```bash
+createdb tablehouse
+createdb tablehouse_test
+```
+
+`DATABASE_URL` и `TEST_DATABASE_URL` должны иметь вид:
+
+```text
+postgresql://postgres:postgres@localhost:5432/tablehouse?schema=public
+postgresql://postgres:postgres@localhost:5432/tablehouse_test?schema=public
+```
 
 ## Установка и запуск
 
 ```bash
-npm install
+npm ci
 npm run db:generate
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
-Приложение: [http://localhost:3000](http://localhost:3000)
+Приложение: [http://localhost:3000](http://localhost:3000).
 
-## Проверки
+`db:migrate` применяет локальные миграции и создаёт новую при изменении схемы.
+После изменения `prisma/schema.prisma` отдельно выполните `npm run db:generate`:
+Prisma 7 не генерирует клиент автоматически при миграции. Для production
+используется `npm run db:deploy`.
+
+Seed можно запускать повторно, существующие записи не обновляются. Тестовый
+сотрудник — `manager@tablehouse.test`; пароль хранится в БД только как
+bcrypt-хеш и задаётся через `SEED_STAFF_PASSWORD`. Если переменная не задана,
+пароль существующего пользователя не меняется.
+
+## Тестирование
 
 ```bash
 npm run typecheck
@@ -41,33 +88,85 @@ npm test
 npm run build
 ```
 
-`db:migrate` применяет локальные миграции и создаёт новую при изменении схемы;
-после изменения схемы отдельно выполните `npm run db:generate`, так как Prisma 7
-не генерирует клиент автоматически при миграции. Для production используется
-`npm run db:deploy`. Seed можно запускать повторно, существующие записи не обновляются.
-Тестовый сотрудник: `manager@tablehouse.test`; пароль хранится в БД только как
-bcrypt-хеш. Для локального seed его можно задать переменной `SEED_STAFF_PASSWORD`.
+- Unit- и API-тесты работают без базы данных.
+- Интеграционные тесты включаются, если задан `TEST_DATABASE_URL`. Vitest
+  подменяет `DATABASE_URL` на тестовую базу, поэтому рабочие данные не затрагиваются.
+- Подготовить тестовую базу: `npm run db:test:deploy`; проверить статус миграций:
+  `npm run db:test:status`. Обе команды отклонят URL, если он не указывает ровно
+  на `tablehouse_test`.
+
+## CI (GitHub Actions)
+
+Workflow `.github/workflows/ci.yml` запускается на push в `main` и на pull request:
+
+1. `npm ci`;
+2. создание базы `tablehouse_test` в сервисном PostgreSQL 14;
+3. `npm run db:generate`;
+4. `npm run db:deploy` и `npm run db:test:deploy`;
+5. `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+
+CI использует только одноразовые учётные данные сервисного контейнера
+(`tablehouse`/`tablehouse`) и тестовый `SESSION_SECRET`; реальные секреты не нужны.
+Проверить локально можно теми же командами, предварительно задав
+`DATABASE_URL`, `TEST_DATABASE_URL` и `SESSION_SECRET`.
+
+## Безопасность
+
+- Security headers заданы в `next.config.ts`: CSP, `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, а в production —
+  `Strict-Transport-Security`.
+- CSP намеренно мягкая: Next.js вставляет inline-скрипты и inline-стили, поэтому
+  используются `'unsafe-inline'` и `'unsafe-eval'`. Политика блокирует сторонние
+  скрипты, фреймы и объекты; более строгая nonce-политика потребует отдельной
+  настройки раздачи HTML.
+- Административные страницы и API закрыты от индексации: заголовок
+  `X-Robots-Tag: noindex` для `/admin/*` и `/api/*`, `public/robots.txt`, а также
+  `meta robots` на странице входа.
+- Все административные API-маршруты обёрнуты в `withAdminApiAuth`: проверка
+  сессии, same-origin для изменяющих запросов и единый формат ошибок.
+- Публичные API не раскрывают stack trace, SQL и детали БД: необработанные ошибки
+  логируются только по имени и возвращаются как `INTERNAL_ERROR`.
+
+## Проверка работоспособности
+
+`GET /api/health` проверяет доступность PostgreSQL:
+
+- `200` и `{"status":"ok","checks":{"database":"ok"}}` — приложение и БД доступны;
+- `503` и `{"status":"unavailable","checks":{"database":"unavailable"}}` — БД
+  недоступна;
+- другие методы возвращают `405`.
+
+Ответ не содержит SQL, строк подключения, переменных окружения и текста ошибок.
+
+```bash
+curl -i http://localhost:3000/api/health
+```
 
 ## Backend API
 
 - `GET /api/availability?date=YYYY-MM-DD&guests=2` — доступные локальные слоты.
-- `POST /api/reservations` — создание бронирования с клиентом, датой, временем и количеством гостей.
-- Интеграционные тесты используют отдельную PostgreSQL `tablehouse_test` через `TEST_DATABASE_URL`.
-- Проверить/применить существующие миграции тестовой БД: `npm run db:test:status` и `npm run db:test:deploy`. Эти команды отклонят URL, если он не указывает ровно на `tablehouse_test`.
+- `POST /api/reservations` — создание бронирования.
+- `GET /api/health` — статус приложения и PostgreSQL.
+- Административные маршруты `/api/admin/*` требуют активной сессии сотрудника.
 
-## Вход сотрудников
+## Вход сотрудников и истёкшая сессия
 
 - Страница входа: `/admin/login`.
 - API: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
-- Для signed/encrypted cookie sessions требуется `SESSION_SECRET` длиной минимум 32 символа. В репозитории нет `.env.example`; задайте секрет только в локальном `.env`. Сгенерируйте его командой:
+- Серверные страницы `/admin/*` используют `requireAdminPage(context)` и
+  перенаправляют на `/admin/login?returnTo=...` при отсутствии сессии.
+- Клиентские запросы к `/api/admin/*`, получившие `401`, обрабатываются в Axios
+  interceptor (`src/lib/api-client.ts`): выполняется один переход на страницу
+  входа с сохранением `returnTo`. Повторные запросы и циклы исключены: страница
+  входа не вызывает админские API, а параллельные `401` объединяются в один
+  редирект. TanStack Query не повторяет запросы с `401`, `403` и `429`.
+- Сессии stateless: logout удаляет cookie, но не отзывает уже скопированную cookie;
+  каждый запрос перепроверяет сотрудника по БД. Срок cookie — 8 часов.
 
-```bash
-node --input-type=module -e "import { randomBytes } from 'node:crypto'; process.stdout.write(randomBytes(32).toString('base64url'))"
-```
+## Ограничения
 
-Добавьте полученное значение в локальный `.env` как `SESSION_SECRET=...`; не коммитьте его и не отправляйте в браузер.
-
-- Создание первой учётной записи выполняется seed-командой: задайте `SEED_STAFF_PASSWORD` (16–128 символов), затем выполните `npm run db:seed`. В PowerShell: `$env:SEED_STAFF_PASSWORD = '<уникальный пароль>'`. Seed сохранит только bcrypt hash; при повторном запуске без переменной пароль не меняется.
-- Будущие административные страницы могут использовать `requireAdminPage(context)` из `src/server/auth/guards`; API handlers оборачиваются в `withAdminApiAuth(handler)`. Изменяющие запросы должны присылать same-origin `Origin`/`Referer`.
-- Ограничитель попыток сейчас хранит счётчики в памяти процесса. Для горизонтально масштабируемой production-среды потребуется общее хранилище rate-limit state.
-- Сессии stateless: logout удаляет cookie браузера, но не может немедленно отозвать уже скопированную cookie; каждый запрос перепроверяет сотрудника по БД, срок cookie — 8 часов.
+- Rate limit хранится в памяти процесса; для нескольких инстансов нужно общее
+  хранилище (например, Redis).
+- Сессии не отзываются централизованно до истечения cookie.
+- Строгая CSP с nonce/hash не настроена; текущая политика сознательно разрешает
+  inline-скрипты и стили, необходимые Next.js.

@@ -1,6 +1,7 @@
 import { getIronSession, type IronSession } from "iron-session";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { getSessionSecret } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import {
   getStaffIdentityById,
@@ -14,13 +15,7 @@ export interface StaffSession {
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
 
 function getSessionOptions() {
-  const password = process.env.SESSION_SECRET;
-
-  if (!password || password.length < 32) {
-    throw new Error(
-      "SESSION_SECRET must be configured with at least 32 characters.",
-    );
-  }
+  const password = getSessionSecret();
 
   return {
     password,

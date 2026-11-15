@@ -1,0 +1,4 @@
+# Staff-only and API routes must not appear in search results.
+User-agent: *
+Disallow: /admin
+Disallow: /api
