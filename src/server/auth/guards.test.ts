@@ -5,6 +5,7 @@ import type {
 } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  hasAnyStaffRole,
   requireAdminPage,
   safeAdminRedirect,
   withAdminApiAuth,
@@ -25,6 +26,18 @@ function createResponse() {
   response.status.mockReturnValue(response);
   response.json.mockReturnValue(response);
   return response as unknown as NextApiResponse;
+}
+
+function staff(role: "OWNER" | "MANAGER" | "HOST") {
+  return { id: "staff-1", email: "manager@tablehouse.test", role };
+}
+
+function apiRequest(method: string): NextApiRequest {
+  return {
+    method,
+    headers: { host: "tablehouse.test", origin: "https://tablehouse.test" },
+    socket: {},
+  } as unknown as NextApiRequest;
 }
 
 describe("admin auth guards", () => {
@@ -56,10 +69,7 @@ describe("admin auth guards", () => {
   });
 
   it("allows a session-backed page request", async () => {
-    sessionMocks.getCurrentStaffUser.mockResolvedValue({
-      id: "staff-1",
-      email: "manager@tablehouse.test",
-    });
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(staff("MANAGER"));
     const result = await requireAdminPage({
       req: {},
       res: {},
@@ -68,8 +78,47 @@ describe("admin auth guards", () => {
 
     expect(result).toEqual({
       authorized: true,
-      staffUser: { id: "staff-1", email: "manager@tablehouse.test" },
+      staffUser: staff("MANAGER"),
     });
+  });
+
+  it("redirects signed-in staff away from pages their role cannot open", async () => {
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(staff("MANAGER"));
+    const result = await requireAdminPage(
+      {
+        req: {},
+        res: {},
+        resolvedUrl: "/admin/settings",
+      } as GetServerSidePropsContext,
+      ["OWNER"],
+    );
+
+    expect(result).toEqual({
+      authorized: false,
+      destination: "/admin?forbidden=1",
+    });
+  });
+
+  it("allows a role that is on the page allow-list", async () => {
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(staff("OWNER"));
+    const result = await requireAdminPage(
+      {
+        req: {},
+        res: {},
+        resolvedUrl: "/admin/settings",
+      } as GetServerSidePropsContext,
+      ["OWNER"],
+    );
+
+    expect(result).toEqual({
+      authorized: true,
+      staffUser: staff("OWNER"),
+    });
+  });
+
+  it("matches roles by exact membership", () => {
+    expect(hasAnyStaffRole(staff("OWNER"), ["OWNER", "MANAGER"])).toBe(true);
+    expect(hasAnyStaffRole(staff("HOST"), ["OWNER", "MANAGER"])).toBe(false);
   });
 
   it("rejects unauthenticated API access and cross-origin mutations", async () => {
@@ -78,18 +127,12 @@ describe("admin auth guards", () => {
     const response = createResponse();
 
     sessionMocks.getCurrentStaffUser.mockResolvedValue(null);
-    await protectedHandler(
-      { method: "GET", headers: {}, socket: {} } as unknown as NextApiRequest,
-      response,
-    );
+    await protectedHandler(apiRequest("GET"), response);
     expect(response.status).toHaveBeenCalledWith(401);
     expect(handler).not.toHaveBeenCalled();
 
     const csrfResponse = createResponse();
-    sessionMocks.getCurrentStaffUser.mockResolvedValue({
-      id: "staff-1",
-      email: "manager@tablehouse.test",
-    });
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(staff("OWNER"));
     await protectedHandler(
       {
         method: "POST",
@@ -105,27 +148,41 @@ describe("admin auth guards", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("rejects signed-in staff whose role is not allowed by the API", async () => {
+    const handler = vi.fn();
+    const response = createResponse();
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(staff("HOST"));
+
+    await withAdminApiAuth(handler, { roles: ["OWNER"] })(
+      apiRequest("GET"),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(403);
+    expect(response.json).toHaveBeenCalledWith({
+      success: false,
+      error: {
+        code: "FORBIDDEN",
+        message: "Недостаточно прав для этого действия",
+      },
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("allows same-origin authenticated API mutations", async () => {
     const handler = vi.fn().mockResolvedValue(undefined);
     const response = createResponse();
-    sessionMocks.getCurrentStaffUser.mockResolvedValue({
-      id: "staff-1",
-      email: "manager@tablehouse.test",
-    });
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(staff("MANAGER"));
 
     await withAdminApiAuth(handler)(
-      {
-        method: "POST",
-        headers: { host: "tablehouse.test", origin: "https://tablehouse.test" },
-        socket: {},
-      } as unknown as NextApiRequest,
+      apiRequest("POST"),
       response,
     );
 
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({ method: "POST" }),
       response,
-      { id: "staff-1", email: "manager@tablehouse.test" },
+      staff("MANAGER"),
     );
   });
 });

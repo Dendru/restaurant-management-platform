@@ -6,6 +6,7 @@ import {
   type ApiError,
   type ApiSuccess,
 } from "@/lib/api-response";
+import { rolesForPermission } from "@/lib/staff-roles";
 import { updateRestaurantSettingsSchema } from "@/schemas/restaurant-settings";
 import { withAdminApiAuth } from "@/server/auth/guards";
 import {
@@ -54,4 +55,5 @@ export default withAdminApiAuth(
       },
     });
   },
+  { roles: rolesForPermission("settings") },
 );

@@ -67,6 +67,14 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
 
   return (
     <AdminShell staffUser={staffUser} active="dashboard">
+      {router.query.forbidden === "1" && (
+        <p
+          className="mb-5 border-l-2 border-amber-600 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          role="alert"
+        >
+          Недостаточно прав для запрошенного раздела. Открыт обзор.
+        </p>
+      )}
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="eyebrow">Tablehouse · Панель команды</p>

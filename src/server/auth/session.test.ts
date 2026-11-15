@@ -34,18 +34,18 @@ describe("iron-session configuration", () => {
     });
   });
 
-  it("resolves the current identity from the session id without exposing hashes", async () => {
+  it("resolves the current role from the database without exposing hashes", async () => {
     sessionMocks.getIronSession.mockResolvedValue({
       staffUserId: "staff-1",
     } satisfies StaffSession);
     const database = {
       staffUser: {
-        findUnique: vi
-          .fn()
-          .mockResolvedValue({
-            id: "staff-1",
-            email: "manager@tablehouse.test",
-          }),
+        findUnique: vi.fn().mockResolvedValue({
+          id: "staff-1",
+          email: "manager@tablehouse.test",
+          role: "OWNER",
+          isActive: true,
+        }),
       },
     } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
 
@@ -54,10 +54,11 @@ describe("iron-session configuration", () => {
     ).resolves.toEqual({
       id: "staff-1",
       email: "manager@tablehouse.test",
+      role: "OWNER",
     });
     expect(database.staffUser.findUnique).toHaveBeenCalledWith({
       where: { id: "staff-1" },
-      select: { id: true, email: true },
+      select: { id: true, email: true, role: true, isActive: true },
     });
   });
 
@@ -69,6 +70,29 @@ describe("iron-session configuration", () => {
     });
     const database = {
       staffUser: { findUnique: vi.fn().mockResolvedValue(null) },
+    } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
+
+    await expect(
+      getCurrentStaffUser(request, response, database),
+    ).resolves.toBeNull();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("destroys the session of a deactivated employee so stale rights stop working", async () => {
+    const destroy = vi.fn();
+    sessionMocks.getIronSession.mockResolvedValue({
+      staffUserId: "staff-1",
+      destroy,
+    });
+    const database = {
+      staffUser: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "staff-1",
+          email: "manager@tablehouse.test",
+          role: "OWNER",
+          isActive: false,
+        }),
+      },
     } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
 
     await expect(

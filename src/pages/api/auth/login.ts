@@ -35,7 +35,7 @@ function sendRateLimitError(
 export default async function handler(
   request: NextApiRequest,
   response: NextApiResponse<
-    ApiSuccess<{ user: { id: string; email: string } }> | ApiError
+    ApiSuccess<{ user: { id: string; email: string; role: string } }> | ApiError
   >,
 ) {
   response.setHeader("Cache-Control", "no-store, private");

@@ -7,6 +7,7 @@ import {
   type ApiSuccess,
 } from "@/lib/api-response";
 import { createZoneSchema } from "@/schemas/floor";
+import { rolesForPermission } from "@/lib/staff-roles";
 import { withAdminApiAuth } from "@/server/auth/guards";
 import { createAdminZone } from "@/server/services/admin-floor";
 
@@ -39,4 +40,5 @@ export default withAdminApiAuth(
       return sendServiceError(response, error);
     }
   },
+  { roles: rolesForPermission("floor") },
 );

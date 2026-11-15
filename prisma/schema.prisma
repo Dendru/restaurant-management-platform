@@ -15,6 +15,12 @@ enum ReservationStatus {
   NO_SHOW
 }
 
+enum StaffRole {
+  OWNER
+  MANAGER
+  HOST
+}
+
 model Restaurant {
   id                      String        @id @default(uuid()) @db.Uuid
   name                    String
@@ -99,9 +105,13 @@ model Reservation {
 }
 
 model StaffUser {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
   passwordHash String
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  role         StaffRole @default(MANAGER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([role, isActive])
 }

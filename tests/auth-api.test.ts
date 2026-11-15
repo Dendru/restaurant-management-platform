@@ -65,6 +65,7 @@ describe("staff auth API", () => {
     authMocks.authenticateStaff.mockResolvedValue({
       id: "staff-1",
       email: "manager@tablehouse.test",
+      role: "OWNER",
     });
     authMocks.getStaffSession.mockResolvedValue({
       save,
@@ -82,7 +83,13 @@ describe("staff auth API", () => {
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith({
       success: true,
-      data: { user: { id: "staff-1", email: "manager@tablehouse.test" } },
+      data: {
+        user: {
+          id: "staff-1",
+          email: "manager@tablehouse.test",
+          role: "OWNER",
+        },
+      },
     });
   });
 
@@ -144,13 +151,20 @@ describe("staff auth API", () => {
     authMocks.getCurrentStaffUser.mockResolvedValue({
       id: "staff-1",
       email: "manager@tablehouse.test",
+      role: "OWNER",
     });
 
     await meHandler({ method: "GET" } as NextApiRequest, response);
 
     expect(response.json).toHaveBeenCalledWith({
       success: true,
-      data: { user: { id: "staff-1", email: "manager@tablehouse.test" } },
+      data: {
+        user: {
+          id: "staff-1",
+          email: "manager@tablehouse.test",
+          role: "OWNER",
+        },
+      },
     });
 
     const unauthorizedResponse = createResponse();

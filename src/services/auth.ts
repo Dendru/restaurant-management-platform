@@ -1,9 +1,11 @@
+import type { StaffRole } from "@/lib/staff-roles";
 import { apiClient } from "@/lib/api-client";
 import type { ApiResponse } from "@/types/api";
 
 export interface AuthenticatedStaff {
   id: string;
   email: string;
+  role: StaffRole;
 }
 
 export async function loginStaff(credentials: {

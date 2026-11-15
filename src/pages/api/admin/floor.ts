@@ -5,6 +5,7 @@ import {
   type ApiError,
   type ApiSuccess,
 } from "@/lib/api-response";
+import { rolesForPermission } from "@/lib/staff-roles";
 import { withAdminApiAuth } from "@/server/auth/guards";
 import { getAdminFloor } from "@/server/services/admin-floor";
 
@@ -34,4 +35,5 @@ export default withAdminApiAuth(
       return sendServiceError(response, error);
     }
   },
+  { roles: rolesForPermission("floor") },
 );

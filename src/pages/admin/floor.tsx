@@ -4,6 +4,7 @@ import type { GetServerSideProps } from "next";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AdminShell } from "@/features/admin/admin-shell";
+import { rolesForPermission } from "@/lib/staff-roles";
 import { updateTableSchema, updateZoneSchema } from "@/schemas/floor";
 import {
   createAdminTable,
@@ -29,7 +30,7 @@ interface AdminFloorPageProps {
 export const getServerSideProps: GetServerSideProps<
   AdminFloorPageProps
 > = async (context) => {
-  const access = await requireAdminPage(context);
+  const access = await requireAdminPage(context, rolesForPermission("floor"));
 
   if (!access.authorized) {
     return { redirect: { destination: access.destination, permanent: false } };

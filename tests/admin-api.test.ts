@@ -67,7 +67,11 @@ function createResponse() {
   return response as unknown as NextApiResponse;
 }
 
-const staff = { id: "staff-1", email: "manager@tablehouse.test" };
+const staff = {
+  id: "staff-1",
+  email: "manager@tablehouse.test",
+  role: "OWNER" as const,
+};
 const reservationId = "00000000-0000-4000-8000-000000000001";
 const zoneId = "00000000-0000-4000-8000-000000000030";
 const tableId = "00000000-0000-4000-8000-000000000031";
@@ -552,5 +556,82 @@ describe("admin reservation API", () => {
       tablesResponse,
     );
     expect(tablesResponse.status).toHaveBeenCalledWith(405);
+  });
+
+  it("enforces the role matrix on settings, floor and reservations APIs", async () => {
+    mocks.getRestaurantSettings.mockResolvedValue({ id: "restaurant-1" });
+    mocks.getAdminFloor.mockResolvedValue({ zones: [], tables: [] });
+    mocks.listAdminReservations.mockResolvedValue({
+      timezone: "Europe/Moscow",
+      reservations: [],
+    });
+
+    mocks.getCurrentStaffUser.mockResolvedValue({
+      ...staff,
+      role: "HOST",
+    });
+
+    const hostSettings = createResponse();
+    await settingsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      hostSettings,
+    );
+    expect(hostSettings.status).toHaveBeenCalledWith(403);
+
+    const hostFloor = createResponse();
+    await floorHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      hostFloor,
+    );
+    expect(hostFloor.status).toHaveBeenCalledWith(403);
+
+    const hostReservations = createResponse();
+    await reservationsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      hostReservations,
+    );
+    expect(hostReservations.status).toHaveBeenCalledWith(200);
+
+    mocks.getCurrentStaffUser.mockResolvedValue({
+      ...staff,
+      role: "MANAGER",
+    });
+
+    const managerSettings = createResponse();
+    await settingsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      managerSettings,
+    );
+    expect(managerSettings.status).toHaveBeenCalledWith(403);
+
+    const managerFloor = createResponse();
+    await floorHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      managerFloor,
+    );
+    expect(managerFloor.status).toHaveBeenCalledWith(200);
+
+    const managerReservations = createResponse();
+    await reservationsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      managerReservations,
+    );
+    expect(managerReservations.status).toHaveBeenCalledWith(200);
+
+    mocks.getCurrentStaffUser.mockResolvedValue(staff);
+
+    const ownerSettings = createResponse();
+    await settingsHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      ownerSettings,
+    );
+    expect(ownerSettings.status).toHaveBeenCalledWith(200);
+
+    const ownerFloor = createResponse();
+    await floorHandler(
+      authenticatedRequest({ method: "GET", query: {} }),
+      ownerFloor,
+    );
+    expect(ownerFloor.status).toHaveBeenCalledWith(200);
   });
 });

@@ -213,6 +213,9 @@ async function main() {
         id: stableId(400),
         email: staffEmail,
         passwordHash: await hash(seedStaffPassword, 12),
+        // The seeded account is the first login and must be able to manage
+        // settings and staff, otherwise a fresh install would have no owner.
+        role: "OWNER",
       },
     });
   } else if (existingStaffUser && seedStaffPassword) {

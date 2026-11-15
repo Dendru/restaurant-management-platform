@@ -4,6 +4,7 @@ import type { GetServerSideProps } from "next";
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AdminShell } from "@/features/admin/admin-shell";
+import { rolesForPermission } from "@/lib/staff-roles";
 import {
   updateRestaurantSettingsSchema,
   type UpdateRestaurantSettingsInput,
@@ -23,7 +24,10 @@ interface AdminSettingsPageProps {
 export const getServerSideProps: GetServerSideProps<
   AdminSettingsPageProps
 > = async (context) => {
-  const access = await requireAdminPage(context);
+  const access = await requireAdminPage(
+    context,
+    rolesForPermission("settings"),
+  );
 
   if (!access.authorized) {
     return { redirect: { destination: access.destination, permanent: false } };

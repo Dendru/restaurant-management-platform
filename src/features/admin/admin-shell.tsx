@@ -2,14 +2,59 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import type { ReactNode } from "react";
+import {
+  roleHasPermission,
+  STAFF_ROLE_LABELS,
+  type AdminPermission,
+} from "@/lib/staff-roles";
 import { logoutStaff } from "@/services/auth";
 import type { AuthenticatedStaff } from "@/services/auth";
 
 interface AdminShellProps {
   staffUser: AuthenticatedStaff;
-  active: "dashboard" | "reservations" | "floor" | "settings";
+  active: "dashboard" | "reservations" | "floor" | "settings" | "staff";
   children: ReactNode;
 }
+
+interface ShellNavItem {
+  href: string;
+  label: string;
+  active: AdminShellProps["active"];
+  permission: AdminPermission;
+}
+
+const navItems: ShellNavItem[] = [
+  {
+    href: "/admin",
+    label: "Обзор",
+    active: "dashboard",
+    permission: "reservations",
+  },
+  {
+    href: "/admin/reservations",
+    label: "Бронирования",
+    active: "reservations",
+    permission: "reservations",
+  },
+  {
+    href: "/admin/floor",
+    label: "Зал и столы",
+    active: "floor",
+    permission: "floor",
+  },
+  {
+    href: "/admin/settings",
+    label: "Настройки",
+    active: "settings",
+    permission: "settings",
+  },
+  {
+    href: "/admin/staff",
+    label: "Сотрудники",
+    active: "staff",
+    permission: "staff",
+  },
+];
 
 export function AdminShell({ staffUser, active, children }: AdminShellProps) {
   const router = useRouter();
@@ -21,6 +66,10 @@ export function AdminShell({ staffUser, active, children }: AdminShellProps) {
       await router.replace("/admin/login");
     },
   });
+
+  const visibleNavItems = navItems.filter((item) =>
+    roleHasPermission(staffUser.role, item.permission),
+  );
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -41,42 +90,27 @@ export function AdminShell({ staffUser, active, children }: AdminShellProps) {
           </Link>
 
           <nav
-            className="order-3 flex w-full items-center gap-5 sm:order-2 sm:w-auto"
+            className="order-3 flex w-full flex-wrap items-center gap-5 sm:order-2 sm:w-auto"
             aria-label="Административная навигация"
           >
-            <Link
-              href="/admin"
-              aria-current={active === "dashboard" ? "page" : undefined}
-              className={`admin-nav-link ${active === "dashboard" ? "admin-nav-link-active" : ""}`}
-            >
-              Обзор
-            </Link>
-            <Link
-              href="/admin/reservations"
-              aria-current={active === "reservations" ? "page" : undefined}
-              className={`admin-nav-link ${active === "reservations" ? "admin-nav-link-active" : ""}`}
-            >
-              Бронирования
-            </Link>
-            <Link
-              href="/admin/floor"
-              aria-current={active === "floor" ? "page" : undefined}
-              className={`admin-nav-link ${active === "floor" ? "admin-nav-link-active" : ""}`}
-            >
-              Зал и столы
-            </Link>
-            <Link
-              href="/admin/settings"
-              aria-current={active === "settings" ? "page" : undefined}
-              className={`admin-nav-link ${active === "settings" ? "admin-nav-link-active" : ""}`}
-            >
-              Настройки
-            </Link>
+            {visibleNavItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active === item.active ? "page" : undefined}
+                className={`admin-nav-link ${active === item.active ? "admin-nav-link-active" : ""}`}
+              >
+                {item.label}
+              </Link>
+            ))}
           </nav>
 
           <div className="order-2 flex items-center gap-3 sm:order-3">
-            <span className="hidden max-w-52 truncate text-sm text-secondary md:block">
+            <span className="hidden max-w-52 truncate text-right text-sm leading-tight text-secondary md:block">
               {staffUser.email}
+              <span className="block text-xs text-secondary/80">
+                {STAFF_ROLE_LABELS[staffUser.role]}
+              </span>
             </span>
             <button
               className="button-secondary min-h-9 px-3 py-1.5 text-xs"
