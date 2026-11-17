@@ -13,6 +13,20 @@ const POSTGRES_PROTOCOLS = new Set(["postgres:", "postgresql:"]);
 
 export const SESSION_SECRET_MIN_LENGTH = 32;
 
+/**
+ * Values shipped in `.env.example` and similar templates. They are convenient
+ * for local setup but must never protect real sessions: a deployment that
+ * copies the example unchanged would otherwise run with a publicly known
+ * signing key.
+ */
+const PLACEHOLDER_SESSION_SECRETS = new Set([
+  "replace-with-a-random-secret-of-at-least-32-characters",
+]);
+
+function isProduction(source: EnvSource): boolean {
+  return (source.NODE_ENV ?? process.env.NODE_ENV) === "production";
+}
+
 export function readEnv(
   name: string,
   source: EnvSource = process.env,
@@ -65,6 +79,12 @@ export function getSessionSecret(source: EnvSource = process.env): string {
   if (value.length < SESSION_SECRET_MIN_LENGTH) {
     throw new Error(
       `SESSION_SECRET must contain at least ${SESSION_SECRET_MIN_LENGTH} characters.`,
+    );
+  }
+
+  if (isProduction(source) && PLACEHOLDER_SESSION_SECRETS.has(value)) {
+    throw new Error(
+      "SESSION_SECRET still contains the example placeholder; generate a unique random value before running in production.",
     );
   }
 

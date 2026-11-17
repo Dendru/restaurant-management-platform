@@ -29,6 +29,24 @@ describe("environment configuration", () => {
     );
   });
 
+  it("rejects the example session secret in production only", () => {
+    const placeholder =
+      "replace-with-a-random-secret-of-at-least-32-characters";
+
+    expect(() =>
+      getSessionSecret({
+        SESSION_SECRET: placeholder,
+        NODE_ENV: "production",
+      }),
+    ).toThrow(/example placeholder/);
+
+    // The same value is allowed in local/test environments so the example
+    // stays copy-paste friendly.
+    expect(
+      getSessionSecret({ SESSION_SECRET: placeholder, NODE_ENV: "development" }),
+    ).toBe(placeholder);
+  });
+
   it("rejects a non-PostgreSQL database URL without echoing it", () => {
     const invalid = "mysql://user:secret@localhost:3306/tablehouse";
 

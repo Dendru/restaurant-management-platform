@@ -22,7 +22,9 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self' ws: wss:",
+  // Development needs the HMR websocket; a production build only talks to
+  // its own API on the same origin.
+  isProduction ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
   "worker-src 'self' blob:",
 ].join("; ");
 

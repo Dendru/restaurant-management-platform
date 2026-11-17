@@ -146,6 +146,59 @@ describe("staff auth API", () => {
     expect(authMocks.authenticateStaff).not.toHaveBeenCalled();
   });
 
+  it("uses the forwarded client address when a trusted proxy is configured", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    authMocks.authenticateStaff.mockResolvedValue({
+      id: "staff-1",
+      email: "manager@tablehouse.test",
+      role: "OWNER",
+    });
+    authMocks.getStaffSession.mockResolvedValue({
+      save: vi.fn(),
+      staffUserId: undefined,
+    });
+
+    try {
+      await loginHandler(
+        {
+          ...loginRequest(),
+          headers: {
+            host: "tablehouse.test",
+            origin: "https://tablehouse.test",
+            "x-forwarded-for": "203.0.113.7",
+          },
+        } as unknown as NextApiRequest,
+        createResponse(),
+      );
+
+      expect(authMocks.checkLoginRateLimit).toHaveBeenCalledWith(
+        "203.0.113.7",
+        "manager@tablehouse.test",
+      );
+
+      // A spoofed left-most entry must not override the address appended by
+      // the trusted proxy. With one trusted hop the right-most entry wins.
+      await loginHandler(
+        {
+          ...loginRequest(),
+          headers: {
+            host: "tablehouse.test",
+            origin: "https://tablehouse.test",
+            "x-forwarded-for": "203.0.113.7, 198.51.100.9",
+          },
+        } as unknown as NextApiRequest,
+        createResponse(),
+      );
+
+      expect(authMocks.checkLoginRateLimit).toHaveBeenLastCalledWith(
+        "198.51.100.9",
+        "manager@tablehouse.test",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("returns current identity or 401 and does not include credentials", async () => {
     const response = createResponse();
     authMocks.getCurrentStaffUser.mockResolvedValue({

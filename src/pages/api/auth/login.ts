@@ -13,6 +13,7 @@ import {
   checkLoginRateLimit,
   recordFailedLogin,
 } from "@/server/auth/login-rate-limit";
+import { getClientAddress } from "@/server/rate-limit";
 import { authenticateStaff } from "@/server/services/auth";
 import { ServiceError } from "@/server/services/errors";
 
@@ -59,7 +60,11 @@ export default async function handler(
     );
   }
 
-  const address = request.socket.remoteAddress ?? "unknown";
+  // Staff often sit behind a reverse proxy. Reuse the same client-address
+  // resolver as the public endpoints so TRUSTED_PROXY_HOPS is honoured and a
+  // single proxy address does not put every employee into one bucket.
+  const address =
+    getClientAddress(request) ?? request.socket.remoteAddress ?? "unknown";
   const parsed = loginSchema.safeParse(request.body);
 
   if (!parsed.success) {
