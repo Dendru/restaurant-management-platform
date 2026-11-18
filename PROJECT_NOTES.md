@@ -19,7 +19,7 @@
 
 ## Стек
 
-- Next.js 16.4.3, Pages Router, React 19, TypeScript (`strict`)
+- Next.js 16.4.6, Pages Router, React 19, TypeScript (`strict`)
 - Tailwind CSS v4 (`@import "tailwindcss"`, токены через `@theme`)
 - Axios, TanStack Query, React Hook Form, Zod, `@hookform/resolvers`
 - Recharts — графики аналитики (этап 5.3)
@@ -232,6 +232,19 @@
   production-сборки и dev-сервера (публичная бронь, вход OWNER, все разделы
   админки, health при доступной и недоступной БД).
 
+### Обновление безопасности Next.js
+
+- `next` и `eslint-config-next` обновлены с `16.4.3` до `16.4.6` (ветка
+  `chore/upgrade-nextjs-security`). `16.4.5` — исправляющий релиз для
+  security advisory от ноября 2026, `16.4.6` — более новый стабильный патч
+  той же ветки. React, Prisma, Recharts и остальные зависимости не менялись.
+- Код приложения не потребовал изменений: Pages Router, API routes,
+  `next.config.ts`, CSP и security headers, сессии и админские страницы
+  работают без правок.
+- Проверки после обновления: `npm ci`, `npm run db:generate`, `npm test`
+  (37 файлов, 257 тестов), `npm run typecheck`, `npm run lint`, `npm run build`
+  и smoke-тест production-сборки на отдельной временной базе.
+
 ### Бронирование
 
 - Публичное создание ставит статус `PENDING`
@@ -265,7 +278,7 @@
 1. **Vitest 5 vs `@types/node@^20`.** Vitest 5 объявляет peer `@types/node@^22 || >=24`. Используется `@types/node@22.20.5` и Node.js 22.17.0; `--legacy-peer-deps` не использовали.
 2. **Prisma установлена на этапе 0.** Модели, миграция и seed реализованы на этапе 1; подробности ниже.
 3. **Tailwind v4, не v3.** Это шаблон Next.js 16 (`@tailwindcss/turbopack`). API токенов — `@theme`, не `tailwind.config.js`. Для учебной цели достаточно; откат на v3 не делаем без причины.
-4. **ESLint 9.39.5 deprecated.** Пакет тянется `eslint-config-next@16.4.3`. Отдельно мажорно не обновляем, чтобы не разъехаться с Next.
+4. **ESLint 9.39.5 deprecated.** Пакет тянется `eslint-config-next@16.4.6`. Отдельно мажорно не обновляем, чтобы не разъехаться с Next.
 5. **`vite-tsconfig-paths` не используем.** Тянет deprecated `tsconfck`. Алиас `@` задан в `vitest.config.ts`.
 6. **`@hookform/resolvers`.** В ТЗ не было, но это стандартный адаптер RHF + Zod; без него схемы пришлось бы дублировать вручную.
 7. **Zustand не установлен** — по плану не нужен.
@@ -306,7 +319,7 @@
 - Prisma CLI была `devOptional` из-за optional peer `@prisma/client`, поэтому npm также включал Prisma config chain в `npm audit --omit=dev`.
 - Prisma и `@prisma/client` обновлены до стабильной 7.10.1; добавлен `@prisma/adapter-pg`. High findings устранены.
 - Финальный `npm audit --json`: 16 moderate, 0 high, 0 critical. Все оставшиеся findings относятся к development tooling. Production-only audit по приложению не показывает уязвимостей.
-- Последние совместимые ESLint 9 (`9.39.5`), `eslint-config-next` для Next 16 (`16.4.3`) и TypeScript-ESLint (`8.72.1`) уже установлены. ESLint 10 сейчас несовместим с peer range `eslint-plugin-react@7.37.5`.
+- Последние совместимые ESLint 9 (`9.39.5`), `eslint-config-next` для Next 16 (`16.4.6`) и TypeScript-ESLint (`8.72.1`) уже установлены. ESLint 10 сейчас несовместим с peer range `eslint-plugin-react@7.37.5`.
 - `minimatch` advisory `GHSA-g3hv-75wg-m249` затрагивает установленный `minimatch@3.1.5` и вложенный `@typescript-eslint/typescript-estree/node_modules/minimatch@10.2.6`; обе версии ниже исправленной `11.0.1`. npm относит к 16 moderate affected records также `eslint`, `eslint-config-next`, `typescript-eslint`, `@next/eslint-plugin-next`, `@eslint-community/eslint-utils`, `@eslint/config-array`, `@eslint/eslintrc`, `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser`, `@typescript-eslint/type-utils`, `@typescript-eslint/typescript-estree`, `@typescript-eslint/utils`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y` и `eslint-plugin-react`.
 - Исправленная `minimatch` 11 меняет major API; потребители запрашивают ветки 3.x или 10.x. ESLint 10 также несовместим с текущим peer range `eslint-plugin-react@7.37.5`. `npm audit fix --dry-run` показывает downgrade до ESLint 4 как remedy. Overrides и `npm audit fix --force` не применялись.
 

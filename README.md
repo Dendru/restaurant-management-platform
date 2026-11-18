@@ -42,7 +42,7 @@
 
 ## Стек
 
-- Next.js 16.4.3 (Pages Router), React 19.3.0, TypeScript 5.9.3
+- Next.js 16.4.6 (Pages Router), React 19.3.0, TypeScript 5.9.3
 - Tailwind CSS 4.3.3 с `@tailwindcss/turbopack`
 - Prisma 7.10.1, `@prisma/adapter-pg` и PostgreSQL 14; модели, миграции и повторяемый seed
 - Axios 1.21.0, TanStack Query 5.105.0, React Hook Form 7.91.0, Zod 4.6.7 и `@hookform/resolvers` 7.0.1
