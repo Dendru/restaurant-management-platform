@@ -1,361 +1,247 @@
 # Tablehouse — Restaurant Management Platform
 
-Учебное SaaS-приложение для управления ресторанными бронированиями: публичный приём броней, схема зала, столы, зоны и аналитика загрузки.
+A full-stack reservation platform for restaurants: a public booking flow for
+guests and a staff admin panel for reservations, floor plan management and
+occupancy analytics.
 
-Подробные архитектурные решения и статус этапов — в [PROJECT_NOTES.md](./PROJECT_NOTES.md).
+Portfolio project built with Next.js (Pages Router), React, TypeScript,
+PostgreSQL and Prisma. The focus is production behaviour: server-side
+authorization on every page and admin route, timezone-correct scheduling,
+concurrency-safe booking and a reproducible local setup.
 
-## Возможности
+## Screenshots
 
-- Публичный сайт: просмотр доступных слотов по дате и числу гостей, пошаговая
-  форма бронирования, проверка имени/телефона/комментария, экран результата с
-  кодом брони.
-- Бронирование: автоматический подбор подходящего стола, защита от пересечений,
-  `PENDING`-заявка с 10-минутным hold, который перестаёт блокировать стол после
-  истечения, повторные попытки при конкурентных запросах.
-- Админ-панель: обзор дня, список и карточка брони, смена статуса, назначение
-  стола, зоны и столы, интерактивный план зала, настройки ресторана, сотрудники
-  и аналитика.
-- Роли `OWNER`, `MANAGER`, `HOST` с серверной проверкой на каждой странице и в
-  каждом административном API.
-- Аналитика: KPI, динамика по дням, распределение по локальным дням недели и
-  часам, статусы; период 7/30/90 дней или произвольный диапазон до 366 дней.
-- Health endpoint для проверки приложения и PostgreSQL.
+All screenshots are taken from the running application with its seeded demo
+data. The interface is currently in Russian.
 
-## Архитектура
+**Public booking flow** — availability for the selected date and party size,
+three-step form with server-side validation.
 
-- **Next.js 16, Pages Router.** Публичная страница `/` и все страницы `/admin/*`
-  рендерятся на сервере (`getServerSideProps`); данные админки догружаются в
-  браузере через TanStack Query.
-- **Слои.** HTTP-маршруты `src/pages/api/*` только валидируют запрос и вызывают
-  сервисы; бизнес-логика — в `src/server/services/*`; клиентские HTTP-функции —
-  в `src/services/*`; Zod-схемы — в `src/schemas/*`. Prisma не попадает в
-  клиентский bundle.
-- **Данные.** PostgreSQL + Prisma: `Restaurant`, `Zone`, `Table`, `Customer`,
-  `Reservation`, `StaffUser`. Время хранится в UTC (`startsAt`, `endsAt`), а
-  отображение, слоты и границы аналитики считаются в `Restaurant.timezone`.
-- **Авторизация.** Пароли — bcrypt, сессия — зашифрованная httpOnly cookie
-  (`iron-session`), в cookie лежит только id сотрудника. Роль и активность
-  перечитываются из БД на каждом запросе.
-- **Ошибки.** Все API отвечают единым конвертом `{ success, data }` /
-  `{ success, error: { code, message, details? } }`; внутренние ошибки
-  логируются без секретов и возвращаются как `INTERNAL_ERROR`.
+![Public booking flow](docs/screenshots/01-public-booking.png)
 
-## Стек
+**Reservations** — status and date filters, guest contacts, assigned table and
+status actions.
 
-- Next.js 16.4.6 (Pages Router), React 19.3.0, TypeScript 5.9.3
-- Tailwind CSS 4.3.3 с `@tailwindcss/turbopack`
-- Prisma 7.10.1, `@prisma/adapter-pg` и PostgreSQL 14; модели, миграции и повторяемый seed
-- Axios 1.21.0, TanStack Query 5.105.0, React Hook Form 7.91.0, Zod 4.6.7 и `@hookform/resolvers` 7.0.1
-- `@js-temporal/polyfill` для вычислений в часовом поясе ресторана и `libphonenumber-js` для нормализации телефонов
-- Recharts 3.10.1
-- Vitest 5.0.5, React Testing Library, ESLint 9.39.5
+![Admin reservations](docs/screenshots/02-admin-reservations.png)
 
-## Требования
+**Floor plan editor** — drag-and-drop table layout per zone, with occupancy
+states and save/undo.
 
-- Node.js 22.12.0 или новее (проверяется полем `engines` в `package.json`)
-- npm (репозиторий содержит `package-lock.json`, установка — через `npm ci` или `npm install`)
-- PostgreSQL 14; для интеграционных тестов нужна отдельная база `tablehouse_test`
+![Floor plan editor](docs/screenshots/03-floor-plan.png)
 
-## Переменные окружения
+**Analytics** — KPIs, daily dynamics, weekday and hour distribution for a
+30-day range.
 
-Скопируйте `.env.example` в `.env` и заполните значения. `.env` не коммитится.
+![Analytics dashboard](docs/screenshots/04-analytics.png)
 
-| Переменная                       | Обязательна | Назначение                                                                                     |
-| -------------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                   | да          | Строка подключения PostgreSQL для приложения, Prisma и seed. Для managed PostgreSQL добавьте `sslmode`. |
-| `SESSION_SECRET`                 | да          | Ключ шифрования cookie сессии сотрудника, минимум 32 символа. В production placeholder из `.env.example` запрещён. |
-| `TEST_DATABASE_URL`              | для тестов  | Отдельная база `tablehouse_test`; без неё интеграционные тесты пропускаются.                     |
-| `SEED_STAFF_EMAIL`               | нет         | Email первого сотрудника; по умолчанию `manager@tablehouse.test`, для production задайте реальный. |
-| `SEED_STAFF_PASSWORD`            | для seed    | Пароль создаваемого OWNER (16–128 символов). Не хранится в репозитории.                        |
-| `SEED_RESTAURANT_NAME`           | нет         | Название ресторана, создаваемого seed.                                                          |
-| `SEED_DEMO_DATA`                 | нет         | `true`/`false`: демонстрационные зоны, столы, гости и брони. По умолчанию `true` вне production. |
-| `SEED_ALLOW_DEMO_IN_PRODUCTION`  | нет         | Дополнительный предохранитель: разрешает demo-seed при `NODE_ENV=production`.                   |
-| `SEED_BASE_DATE`                 | нет         | Дата `YYYY-MM-DD`, относительно которой генерируются демонстрационные данные.                   |
-| `TRUSTED_PROXY_HOPS`             | нет         | Количество доверенных reverse proxy перед приложением; по умолчанию `0`.                        |
+## Features
 
-Обязательные переменные проверяются централизованно в `src/lib/env.ts` при старте сервера (`src/instrumentation.ts`) и при создании Prisma Client. Сообщения об ошибках содержат только имена переменных и требования к формату — значения и секреты в логи не попадают.
+**Guest booking**
 
-Сгенерировать `SESSION_SECRET`:
+- Availability search by date and party size with local restaurant slots.
+- Three-step booking form (time → contact details → review) with validation of
+  name, phone and comment.
+- Result screen with the confirmation code.
+
+**Reservations**
+
+- Automatic table assignment based on capacity.
+- Overlap protection inside a `Serializable` transaction with retries on
+  serialization and deadlock errors.
+- `PENDING` request with a 10-minute hold that stops blocking the table once it
+  expires.
+- Status transitions and table reassignment from the admin panel.
+
+**Admin panel**
+
+- Daily overview, reservation list and reservation detail card.
+- Zones and tables, interactive drag-and-drop floor plan.
+- Restaurant settings, staff management and analytics.
+- `OWNER` / `MANAGER` / `HOST` roles enforced server-side on every page and
+  every admin API route.
+
+**Analytics**
+
+- KPIs, daily dynamics, weekday and hour distribution, status breakdown.
+- 7/30/90-day presets or a custom range up to 366 days, bucketed in the
+  restaurant's timezone.
+
+**Operations**
+
+- `GET /api/health` with PostgreSQL status for liveness and readiness probes.
+- Idempotent seed that creates a demo restaurant and the first `OWNER`.
+- CI pipeline (typecheck, lint, tests, build) against PostgreSQL 14.
+
+## Tech stack
+
+| Layer             | Technology                                              |
+| ----------------- | ------------------------------------------------------- |
+| Framework         | Next.js 16.4.6 (Pages Router)                           |
+| UI                | React 19.3, Tailwind CSS 4.3                            |
+| Language          | TypeScript 5.9 (`strict`)                               |
+| Data              | PostgreSQL 14, Prisma 7.10 with `@prisma/adapter-pg`    |
+| Server state      | TanStack Query 5.105, Axios 1.21                        |
+| Forms             | React Hook Form 7.91, Zod 4.6                           |
+| Auth              | `iron-session` (encrypted httpOnly cookie), `bcryptjs`  |
+| Time and phone    | `@js-temporal/polyfill`, `libphonenumber-js`            |
+| Charts            | Recharts 3.10                                           |
+| Testing and lint  | Vitest 5, React Testing Library, ESLint 9               |
+
+## Architecture at a glance
+
+- **Rendering.** `/` and every `/admin/*` page are server-rendered with
+  `getServerSideProps`; admin data is then fetched in the browser through
+  TanStack Query.
+- **Layers.** `src/pages/api/*` routes only validate the request and call
+  services; business logic lives in `src/server/services/*`, client HTTP
+  functions in `src/services/*`, Zod schemas in `src/schemas/*`. Prisma never
+  reaches the client bundle.
+- **Data.** `Restaurant`, `Zone`, `Table`, `Customer`, `Reservation`,
+  `StaffUser`. Timestamps are stored in UTC (`startsAt`, `endsAt`), while slots,
+  display and analytics boundaries are computed in `Restaurant.timezone`.
+- **Auth.** Passwords are hashed with bcrypt; the session is an encrypted
+  httpOnly cookie (`iron-session`) that stores only the staff id. Role and
+  activity are re-read from the database on every request.
+- **Errors.** Every API response uses one envelope: `{ success, data }` or
+  `{ success, error: { code, message, details? } }`. Internal errors are logged
+  without secrets and returned as `INTERNAL_ERROR`.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 22.12 or newer (enforced by `engines` in `package.json`).
+- npm — the lockfile is committed, so install with `npm ci`.
+- PostgreSQL 14; integration tests need a separate `tablehouse_test` database.
+
+### 1. Clone and install
 
 ```bash
-node --input-type=module -e "import { randomBytes } from 'node:crypto'; process.stdout.write(randomBytes(32).toString('base64url'))"
+git clone https://github.com/Dendru/restaurant-management-platform.git
+cd restaurant-management-platform
+npm ci
 ```
 
-## Настройка PostgreSQL
-
-Создайте основную и тестовую базы (имена можно изменить, но `TEST_DATABASE_URL` обязан указывать именно на базу `tablehouse_test`):
+### 2. Create the databases
 
 ```bash
 createdb tablehouse
 createdb tablehouse_test
 ```
 
-`DATABASE_URL` и `TEST_DATABASE_URL` должны иметь вид:
+The connection strings must point to those databases:
 
 ```text
 postgresql://postgres:postgres@localhost:5432/tablehouse?schema=public
 postgresql://postgres:postgres@localhost:5432/tablehouse_test?schema=public
 ```
 
-## Установка и запуск
+### 3. Configure the environment
 
 ```bash
-npm ci
+cp .env.example .env
+```
+
+On Windows: `copy .env.example .env`. Then set `DATABASE_URL`,
+`SESSION_SECRET` (at least 32 characters) and `SEED_STAFF_PASSWORD`
+(16–128 characters). Generate a session secret with:
+
+```bash
+node --input-type=module -e "import { randomBytes } from 'node:crypto'; process.stdout.write(randomBytes(32).toString('base64url'))"
+```
+
+### 4. Prepare the database and start
+
+```bash
 npm run db:generate
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
-Приложение: [http://localhost:3000](http://localhost:3000).
-Первый вход в админку: [http://localhost:3000/admin/login](http://localhost:3000/admin/login).
+- Application: <http://localhost:3000>
+- Admin panel: <http://localhost:3000/admin/login>
+- Seeded owner: `manager@tablehouse.test` with the password from
+  `SEED_STAFF_PASSWORD`
 
-`db:migrate` применяет локальные миграции и создаёт новую при изменении схемы.
-После изменения `prisma/schema.prisma` отдельно выполните `npm run db:generate`:
-Prisma 7 не генерирует клиент автоматически при миграции. Для production
-используется `npm run db:deploy`.
+`db:generate` must be run after every change to `prisma/schema.prisma`: Prisma 7
+does not generate the client during migration. Production uses `db:deploy`.
 
-### Seed и первый OWNER
+## Environment variables
 
-`npm run db:seed` идемпотентен: он создаёт недостающие записи и не удаляет
-данные. Повторный запуск обновляет только демонстрационные брони с кодами
-`TH-DEMO-*`, чтобы их даты оставались актуальными.
+Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git.
 
-- **Локально** demo-данные включены по умолчанию: ресторан `Tablehouse Demo`,
-  3 зоны, 18 столов, 12 гостей и 24 брони на ±12 дней вокруг сегодняшней даты.
-- **Первый сотрудник** создаётся как `OWNER`. Задайте `SEED_STAFF_PASSWORD`
-  (16–128 символов) перед первым запуском; email по умолчанию
-  `manager@tablehouse.test`, для production задайте `SEED_STAFF_EMAIL`.
-- **Production**: при `NODE_ENV=production` demo-данные по умолчанию выключены.
-  Чтобы создать рабочий ресторан и владельца, выполните seed с
-  `SEED_DEMO_DATA=false`, `SEED_STAFF_EMAIL` и `SEED_STAFF_PASSWORD`. Для
-  намеренной демонстрационной базы demo можно включить явно:
-  `SEED_DEMO_DATA=true SEED_ALLOW_DEMO_IN_PRODUCTION=true`.
-- Seed не меняет пароль существующего сотрудника, если `SEED_STAFF_PASSWORD`
-  не задан, и никогда не делает демонстрационного сотрудника владельцем
-  production-базы «незаметно»: первый аккаунт — это явно заданный email.
-- Демонстрационные данные не удаляются при выключении demo-режима; для чистой
-  production-базы используйте отдельную БД, а не очистку рабочей.
+| Variable                        | Required  | Purpose                                                                                                        |
+| ------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                  | yes       | PostgreSQL connection string for the app, Prisma and the seed. Add `sslmode` for managed PostgreSQL.            |
+| `SESSION_SECRET`                | yes       | Session cookie encryption key, at least 32 characters. The placeholder from `.env.example` is rejected in production. |
+| `TEST_DATABASE_URL`             | for tests | Separate `tablehouse_test` database; without it integration tests are skipped.                                  |
+| `SEED_STAFF_EMAIL`              | no        | Email of the first staff member; defaults to `manager@tablehouse.test`, set a real one for production.          |
+| `SEED_STAFF_PASSWORD`           | for seed  | Password of the created `OWNER` (16–128 characters). Never stored in the repository.                            |
+| `SEED_RESTAURANT_NAME`          | no        | Name of the restaurant created by the seed.                                                                     |
+| `SEED_DEMO_DATA`                | no        | `true`/`false`: demo zones, tables, customers and reservations. Defaults to `true` outside production.          |
+| `SEED_ALLOW_DEMO_IN_PRODUCTION` | no        | Extra safety switch that allows the demo seed when `NODE_ENV=production`.                                       |
+| `SEED_BASE_DATE`                | no        | `YYYY-MM-DD` date used as the base for generated demo data.                                                     |
+| `TRUSTED_PROXY_HOPS`            | no        | Number of trusted reverse proxies in front of the app; defaults to `0`.                                          |
 
-## Тестирование
+Required variables are validated centrally in `src/lib/env.ts` at server start
+(`src/instrumentation.ts`) and when the Prisma Client is created. Error messages
+contain only variable names and format requirements — values and secrets never
+reach the logs.
+
+## Scripts
+
+| Script                 | Description                                              |
+| ---------------------- | -------------------------------------------------------- |
+| `npm run dev`          | Start the development server.                             |
+| `npm run build`        | Production build.                                         |
+| `npm run start`        | Start the production server (`PORT`, default `3000`).     |
+| `npm run lint`         | ESLint.                                                   |
+| `npm run typecheck`    | TypeScript without emitting files.                        |
+| `npm test`             | Run the Vitest suite once.                                |
+| `npm run test:watch`   | Run Vitest in watch mode.                                 |
+| `npm run db:generate`  | Generate Prisma Client into `src/generated/prisma`.       |
+| `npm run db:migrate`   | Apply migrations in development and create new ones.      |
+| `npm run db:deploy`    | Apply existing migrations in production.                  |
+| `npm run db:seed`      | Idempotent seed: demo data and the first `OWNER`.         |
+| `npm run db:test:deploy` | Apply migrations to `tablehouse_test`.                  |
+| `npm run db:test:status` | Show migration status of `tablehouse_test`.             |
+
+## Testing
 
 ```bash
 npm run typecheck
 npm run lint
 npm test
-npm run build
 ```
 
-- Unit- и API-тесты работают без базы данных.
-- Интеграционные тесты включаются, если задан `TEST_DATABASE_URL`. Vitest
-  подменяет `DATABASE_URL` на тестовую базу, поэтому рабочие данные не затрагиваются.
-- Подготовить тестовую базу: `npm run db:test:deploy`; проверить статус миграций:
-  `npm run db:test:status`. Обе команды отклонят URL, если он не указывает ровно
-  на `tablehouse_test`.
+- Unit and API tests run without a database.
+- Integration tests are enabled when `TEST_DATABASE_URL` is set; Vitest swaps
+  `DATABASE_URL` for the test database, so working data is never touched.
+- Prepare the test database with `npm run db:test:deploy` and inspect it with
+  `npm run db:test:status`. Both commands reject a URL that does not point
+  exactly to `tablehouse_test`.
 
-## CI (GitHub Actions)
+## Documentation
 
-Workflow `.github/workflows/ci.yml` запускается на push в `main` и на pull request:
+- [docs/API.md](docs/API.md) — endpoints, healthcheck, staff login and analytics.
+- [docs/SECURITY.md](docs/SECURITY.md) — security headers, sessions, roles and
+  rate limiting.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — CI, seed, production deployment and
+  known limitations.
 
-1. `npm ci`;
-2. создание базы `tablehouse_test` в сервисном PostgreSQL 14;
-3. `npm run db:generate`;
-4. `npm run db:deploy` и `npm run db:test:deploy`;
-5. `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+The detailed operational documentation is currently written in Russian.
 
-CI использует только одноразовые учётные данные сервисного контейнера
-(`tablehouse`/`tablehouse`) и тестовый `SESSION_SECRET`; реальные секреты не нужны.
-Проверить локально можно теми же командами, предварительно задав
-`DATABASE_URL`, `TEST_DATABASE_URL` и `SESSION_SECRET`.
+## Limitations
 
-## Безопасность
+- Rate limiting is stored in process memory; multiple instances need shared
+  storage such as Redis.
+- Sessions are stateless and cannot be revoked before the cookie expires
+  (8 hours).
+- The CSP allows inline scripts and `'unsafe-eval'`, which Next.js requires; a
+  nonce-based policy is not implemented.
+- The application is single-tenant: services always work with the first
+  restaurant by `createdAt`.
+- No email or SMS notifications and no staff password recovery.
 
-- Security headers заданы в `next.config.ts`: CSP, `X-Content-Type-Options`,
-  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, а в production —
-  `Strict-Transport-Security`.
-- CSP намеренно мягкая: Next.js вставляет inline-скрипты и inline-стили, поэтому
-  используются `'unsafe-inline'` и `'unsafe-eval'`. Политика блокирует сторонние
-  скрипты, фреймы и объекты; более строгая nonce-политика потребует отдельной
-  настройки раздачи HTML.
-- Административные страницы и API закрыты от индексации: заголовок
-  `X-Robots-Tag: noindex` для `/admin/*` и `/api/*`, `public/robots.txt`, а также
-  `meta robots` на странице входа.
-- Все административные API-маршруты обёрнуты в `withAdminApiAuth`: проверка
-  сессии, same-origin для изменяющих запросов, проверка роли и единый формат
-  ошибок. Неавторизованные запросы получают `401`, запрещённые роли — `403`.
-- Rate limit входа и публичных маршрутов использует адрес клиента с учётом
-  `TRUSTED_PROXY_HOPS`; при неверной настройке за прокси ограничения начинают
-  считаться по адресу прокси.
-- Production-сервер отклоняет placeholder `SESSION_SECRET` из `.env.example`.
-- Публичные API не раскрывают stack trace, SQL и детали БД: необработанные ошибки
-  логируются только по имени и возвращаются как `INTERNAL_ERROR`.
-
-## Проверка работоспособности
-
-`GET /api/health` проверяет доступность PostgreSQL:
-
-- `200` и `{"status":"ok","checks":{"database":"ok"}}` — приложение и БД доступны;
-- `503` и `{"status":"unavailable","checks":{"database":"unavailable"}}` — БД
-  недоступна;
-- другие методы возвращают `405`.
-
-Ответ не содержит SQL, строк подключения, переменных окружения и текста ошибок.
-
-Если база недоступна, публичная страница показывает «Сейчас заявки
-недоступны», health возвращает `503`, а административные запросы завершаются
-ошибкой без раскрытия деталей. После восстановления БД приложение продолжает
-работать без перезапуска.
-
-```bash
-curl -i http://localhost:3000/api/health
-```
-
-## Backend API
-
-- `GET /api/availability?date=YYYY-MM-DD&guests=2` — доступные локальные слоты.
-- `POST /api/reservations` — создание бронирования.
-- `GET /api/health` — статус приложения и PostgreSQL.
-- `GET /api/admin/analytics?range=7d|30d|90d` — агрегированная статистика за
-  последние 7/30/90 локальных дней ресторана.
-- `GET /api/admin/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD` — то же для
-  произвольного диапазона включительно (не более 366 дней). Параметры `range`
-  и `from`/`to` взаимоисключающие, даты обязательны парой.
-- Административные маршруты `/api/admin/*` требуют активной сессии сотрудника
-  и подходящей роли; см. раздел «Роли сотрудников».
-
-## Вход сотрудников и истёкшая сессия
-
-- Страница входа: `/admin/login`.
-- API: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
-- Серверные страницы `/admin/*` используют `requireAdminPage(context, roles)` и
-  перенаправляют на `/admin/login?returnTo=...` при отсутствии сессии. Если
-  сотрудник вошёл, но его роль не открывает страницу, он попадает на
-  `/admin?forbidden=1`.
-- Клиентские запросы к `/api/admin/*`, получившие `401`, обрабатываются в Axios
-  interceptor (`src/lib/api-client.ts`): выполняется один переход на страницу
-  входа с сохранением `returnTo`. Повторные запросы и циклы исключены: страница
-  входа не вызывает админские API, а параллельные `401` объединяются в один
-  редирект. TanStack Query не повторяет запросы с `401`, `403` и `429`.
-- Сессии stateless: logout удаляет cookie, но не отзывает уже скопированную cookie;
-  каждый запрос перепроверяет сотрудника по БД. Срок cookie — 8 часов.
-
-## Роли сотрудников
-
-Роли хранятся в `StaffUser.role`, статус доступа — в `StaffUser.isActive`.
-Cookie сессии содержит только `staffUserId`; роль и активность читаются из БД
-на каждом запросе, поэтому смена роли или деактивация действуют немедленно.
-
-| Раздел                | OWNER | MANAGER | HOST |
-| --------------------- | :---: | :-----: | :--: |
-| Обзор и бронирования  |  да   |   да    |  да  |
-| Зал и столы (просмотр) |  да  |   да    |  да  |
-| Изменение зала        |  да   |   да    | нет  |
-| Аналитика             |  да   |   да    | нет  |
-| Настройки ресторана   |  да   |   нет   | нет  |
-| Сотрудники            |  да   |   нет   | нет  |
-
-- Матрица прав задана в `src/lib/staff-roles.ts`; те же роли получают
-  `requireAdminPage` и `withAdminApiAuth`.
-- Просмотр схемы зала (`GET /api/admin/floor`) доступен всем ролям. Создание и
-  изменение зон/столов и сохранение расположения (`PATCH /api/admin/floor/layout`)
-  требуют права `floorManage` — только OWNER и MANAGER.
-- Управление сотрудниками: `GET/POST /api/admin/staff`,
-  `PATCH /api/admin/staff/[id]` (роль и активность),
-  `PATCH /api/admin/staff/[id]/password`. Все три маршрута доступны только OWNER.
-- Последнего активного OWNER нельзя понизить или деактивировать: проверка
-  выполняется сервером в сериализуемой транзакции с блокировкой активных
-  владельцев, поэтому два конкурентных понижения не могут оба пройти.
-- Пароли новых сотрудников и при смене пароля хешируются bcrypt (cost 12) и
-  должны содержать 12–128 символов.
-
-## Аналитика
-
-- Страница `/admin/analytics`, API `GET /api/admin/analytics`. Доступ — `analytics`
-  (OWNER и MANAGER). HOST не видит пункт меню и получает `403` от API или
-  редирект `/admin?forbidden=1` от SSR.
-- Период — полуоткрытый интервал `[start, end)` локальных полуночей ресторана,
-  поэтому бронь ровно в полночь учитывается один раз, а DST-переходы не создают
-  пропусков и наложений. Пресеты 7/30/90 дней разрешаются на сервере в
-  `Restaurant.timezone`.
-- Основные показатели считаются по дате визита (`Reservation.startsAt`):
-  количество броней, статусы, гости, среднее число гостей, доля отмен и неявок.
-  Отдельно и явно подписан показатель «Создано за период» по `createdAt`: он не
-  складывается с визитами, потому что гость может бронировать заранее.
-- Гости и среднее число гостей учитывают только `PENDING` с активным hold,
-  `CONFIRMED` и `COMPLETED`. `CANCELLED` и `NO_SHOW` остаются только в
-  счётчиках статусов. Просроченные `PENDING` перед агрегацией переводятся в
-  `CANCELLED` тем же сервисом, что и в остальных админских чтениях.
-- Распределения по дням недели и часам используют локальное время ресторана;
-  день недели нумеруется с понедельника. Все агрегаты считаются на сервере
-  одним запросом списка броней периода плюс `count` по дате создания; в браузер
-  не передаётся список бронирований.
-- Финансовых показателей нет: в модели отсутствуют суммы заказов и оплаты.
-
-## Развёртывание в production
-
-Приложение — обычный Node.js-сервер Next.js; отдельный Docker-образ в
-репозитории не поставляется. Минимальный порядок действий:
-
-```bash
-npm ci
-npm run db:generate
-npm run db:deploy
-npm run build
-NODE_ENV=production npm run start
-```
-
-1. **Переменные окружения.** Задайте `DATABASE_URL` с TLS-параметром вашего
-   провайдера (например, `?schema=public&sslmode=require`), уникальный
-   `SESSION_SECRET` длиной не менее 32 символов и `TRUSTED_PROXY_HOPS` по числу
-   реальных прокси. Production-сервер откажется стартовать с placeholder-секретом
-   из `.env.example`.
-2. **Миграции.** `npm run db:deploy` (`prisma migrate deploy`) выполняйте один
-   раз на релиз, до запуска новых инстансов и до `db:seed`. Не используйте
-   `db:migrate` (`migrate dev`) в production: он предназначен для разработки.
-   Перед миграцией сделайте резервную копию БД.
-3. **Сборка.** `npm run db:generate` обязателен до `npm run build` на чистом
-   окружении: Prisma Client генерируется в `src/generated/prisma`.
-4. **Seed.** Для рабочей базы один раз выполните seed с `SEED_DEMO_DATA=false`,
-   `SEED_STAFF_EMAIL` и `SEED_STAFF_PASSWORD`, затем смените пароль через
-   админку при необходимости. Demo-данные в production требуют явного
-   `SEED_ALLOW_DEMO_IN_PRODUCTION=true` и предназначены только для staging.
-5. **Запуск.** `npm run start` слушает `PORT` (по умолчанию 3000).
-   Healthcheck — `GET /api/health`: `200` при доступной БД, `503` при
-   недоступной; настройте liveness/readiness на этот маршрут.
-6. **HTTPS и reverse proxy.** Production-cookie имеют флаг `Secure`, HSTS
-   включается автоматически, а CSRF-проверка принимает только `https` Origin.
-   Поэтому TLS должен терминироваться на прокси, а прокси обязан передавать
-   исходные `Host`, `Origin`/`Referer` и `X-Forwarded-For`. Не переписывайте
-   `Host` на внутренний адрес: same-origin проверка отклонит запросы.
-7. **Пул соединений.** Один процесс приложения держит до 10 соединений
-   PostgreSQL. При горизонтальном масштабировании учитывайте лимит провайдера;
-   для многих инстансов нужен внешний pooler (PgBouncer и т.п.).
-8. **Откат.** Миграции применяются вперёд; автоматического rollback нет.
-   Откат приложения возможен на предыдущий артефакт, но схему БД нужно
-   продумывать отдельно.
-
-Проверить конфигурацию без запуска приложения можно командами
-`npm run typecheck`, `npm run lint`, `npm test`, `npm run build` и
-`npm run db:deploy` на тестовой базе.
-
-## Ограничения
-
-- Rate limit хранится в памяти процесса; для нескольких инстансов нужно общее
-  хранилище (например, Redis). При `TRUSTED_PROXY_HOPS=0` учитывается адрес
-  прокси, поэтому за reverse proxy переменную нужно настроить.
-- Сессии не отзываются централизованно до истечения cookie; деактивация
-  сотрудника действует сразу только потому, что роль и активность читаются из
-  БД на каждом запросе.
-- Строгая CSP с nonce/hash не настроена; текущая политика сознательно разрешает
-  inline-скрипты и стили, необходимые Next.js. `'unsafe-eval'` остаётся в
-  production-политике.
-- Мультитенантность не реализована: сервисы работают с одним рестораном
-  (первым по `createdAt`). Отдельного выбора ресторана в интерфейсе нет.
-- Аналитика загружает брони выбранного периода в память процесса для
-  бакетирования по локальному времени. Для больших объёмов понадобится
-  SQL-агрегация.
-- Нет email/SMS-уведомлений гостю и восстановления пароля сотрудника.
-- Нет Dockerfile и конфигурации конкретного хостинга; production-развёртывание
-  выполняется на Node.js-сервере по инструкции выше.
-- Демонстрационные брони `TH-DEMO-*` обновляются при каждом seed. Не запускайте
-  demo-seed на базе с реальными данными.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#ограничения) for the full list.
