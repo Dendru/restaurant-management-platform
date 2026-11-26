@@ -122,6 +122,7 @@ export default function AdminReservationDetailPage({
       table.capacity >= reservation.guestCount,
   );
   const busy = statusMutation.isPending || reassignMutation.isPending;
+  const readOnly = staffUser.isDemo;
 
   return (
     <AdminShell staffUser={staffUser} active="reservations">
@@ -244,7 +245,11 @@ export default function AdminReservationDetailPage({
 
             <div className="mt-7 border-t border-border pt-5">
               <p className="text-sm font-semibold">Действия со статусом</p>
-              {actions.length === 0 ? (
+              {readOnly ? (
+                <p className="mt-2 text-sm text-secondary">
+                  Демонстрационный режим: изменение статуса недоступно.
+                </p>
+              ) : actions.length === 0 ? (
                 <p className="mt-2 text-sm text-secondary">
                   Статус «{reservationStatusLabels[reservation.status]}»
                   окончательный — изменить его через интерфейс нельзя.
@@ -281,7 +286,11 @@ export default function AdminReservationDetailPage({
 
           <aside className="h-fit border border-border bg-white p-5 sm:p-6">
             <p className="eyebrow">Переназначение стола</p>
-            {!editable ? (
+            {readOnly ? (
+              <p className="mt-3 text-sm text-secondary">
+                Демонстрационный режим: переназначение стола недоступно.
+              </p>
+            ) : !editable ? (
               <p className="mt-3 text-sm text-secondary">
                 Переназначить стол можно только для бронирований в статусах
                 «Ожидает» и «Подтверждена».

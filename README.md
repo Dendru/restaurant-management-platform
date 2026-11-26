@@ -66,6 +66,15 @@ states and save/undo.
 - 7/30/90-day presets or a custom range up to 366 days, bucketed in the
   restaurant's timezone.
 
+**Demo Mode**
+
+- Optional public demo account (`MANAGER`) with server-enforced read-only
+  access to reservations, floor plan and analytics.
+- Settings and staff management are denied entirely; forbidden operations
+  return `403 DEMO_READ_ONLY`.
+- Separate demo database, fail-closed environment checks, canonical seed and a
+  safe `npm run demo:reset` command for daily restoration.
+
 **Operations**
 
 - `GET /api/health` with PostgreSQL status for liveness and readiness probes.
@@ -182,6 +191,11 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git.
 | `SEED_DEMO_DATA`                | no        | `true`/`false`: demo zones, tables, customers and reservations. Defaults to `true` outside production.          |
 | `SEED_ALLOW_DEMO_IN_PRODUCTION` | no        | Extra safety switch that allows the demo seed when `NODE_ENV=production`.                                       |
 | `SEED_BASE_DATE`                | no        | `YYYY-MM-DD` date used as the base for generated demo data.                                                     |
+| `SEED_DEMO_HOLD_MINUTES`        | no        | Lifetime of seeded `PENDING` demo bookings in minutes; defaults to `10`. Use `1440` for the public demo.        |
+| `DEMO_MODE_ENABLED`             | no        | `true` enables the public read-only demo account. Disabled by default.                                          |
+| `DEMO_DATABASE_NAME`            | for demo  | Demo database name; must exactly match the database in `DATABASE_URL`.                                          |
+| `DEMO_STAFF_EMAIL`              | no        | Demo account email; defaults to `demo@tablehouse.test`.                                                          |
+| `DEMO_STAFF_PASSWORD`           | for demo  | Password of the demo `MANAGER` (16–128 characters); required by the demo seed and reset.                        |
 | `TRUSTED_PROXY_HOPS`            | no        | Number of trusted reverse proxies in front of the app; defaults to `0`.                                          |
 
 Required variables are validated centrally in `src/lib/env.ts` at server start
@@ -204,6 +218,7 @@ reach the logs.
 | `npm run db:migrate`   | Apply migrations in development and create new ones.      |
 | `npm run db:deploy`    | Apply existing migrations in production.                  |
 | `npm run db:seed`      | Idempotent seed: demo data and the first `OWNER`.         |
+| `npm run demo:reset`   | Restore the demo database; `-- --dry-run` only prints the plan. |
 | `npm run db:test:deploy` | Apply migrations to `tablehouse_test`.                  |
 | `npm run db:test:status` | Show migration status of `tablehouse_test`.             |
 
@@ -227,8 +242,9 @@ npm test
 - [docs/API.md](docs/API.md) — endpoints, healthcheck, staff login and analytics.
 - [docs/SECURITY.md](docs/SECURITY.md) — security headers, sessions, roles and
   rate limiting.
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — CI, seed, production deployment and
-  known limitations.
+- [docs/DEMO.md](docs/DEMO.md) — public demo mode, read-only policy and reset.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — CI, seed, demo and production
+  deployment, known limitations.
 
 The detailed operational documentation is currently written in Russian.
 

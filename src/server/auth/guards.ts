@@ -2,6 +2,7 @@ import type { GetServerSidePropsContext } from "next";
 import type { NextApiHandler, NextApiRequest, NextApiResponse } from "next";
 import { sendServiceError, type ApiError } from "@/lib/api-response";
 import { STAFF_ROLES, type StaffRole } from "@/lib/staff-roles";
+import { isDemoStaff } from "@/server/auth/demo";
 import { getCurrentStaffUser } from "@/server/auth/session";
 import { isSameOriginRequest } from "@/server/auth/same-origin";
 import type { StaffIdentity } from "@/server/services/auth";
@@ -78,9 +79,26 @@ export type AdminApiHandler = (
   staffUser: StaffIdentity,
 ) => void | Promise<void>;
 
+export type DemoApiAccess = "readOnly" | "deny" | "allow";
+
 export interface AdminApiAuthOptions {
   /** Roles allowed to call the handler. Defaults to every staff role. */
   roles?: readonly StaffRole[];
+  /**
+   * Demo account policy. Defaults to "readOnly", which blocks every mutating
+   * HTTP method before the handler runs. "deny" blocks reads as well and is
+   * used for sections a demo visitor must not see at all. "allow" exists for
+   * explicitly reviewed exceptions; none are used today.
+   */
+  demo?: DemoApiAccess;
+}
+
+function demoReadOnlyError(): ServiceError {
+  return new ServiceError(
+    "DEMO_READ_ONLY",
+    "Демонстрационный режим: изменения недоступны",
+    403,
+  );
 }
 
 export function withAdminApiAuth(
@@ -113,6 +131,17 @@ export function withAdminApiAuth(
           response,
           new ServiceError("AUTH_REQUIRED", "Требуется вход сотрудника", 401),
         );
+      }
+
+      if (isDemoStaff(staffUser)) {
+        const demoAccess = options.demo ?? "readOnly";
+        const demoBlocked =
+          demoAccess === "deny" ||
+          (!isReadOnlyMethod && demoAccess !== "allow");
+
+        if (demoBlocked) {
+          return sendServiceError(response, demoReadOnlyError());
+        }
       }
 
       if (!hasAnyStaffRole(staffUser, roles)) {

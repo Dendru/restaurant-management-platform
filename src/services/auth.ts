@@ -6,6 +6,7 @@ export interface AuthenticatedStaff {
   id: string;
   email: string;
   role: StaffRole;
+  isDemo: boolean;
 }
 
 export async function loginStaff(credentials: {

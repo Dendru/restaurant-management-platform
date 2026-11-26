@@ -33,6 +33,12 @@ export const getServerSideProps: GetServerSideProps<
     return { redirect: { destination: access.destination, permanent: false } };
   }
 
+  // Settings are never available to the demo account, even if its role is
+  // changed by mistake. The API applies the same rule independently.
+  if (access.staffUser.isDemo) {
+    return { redirect: { destination: "/admin?forbidden=1", permanent: false } };
+  }
+
   return { props: { staffUser: access.staffUser } };
 };
 

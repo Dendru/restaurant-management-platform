@@ -78,7 +78,8 @@ function floorError(error: unknown): string {
 
 export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
   const queryClient = useQueryClient();
-  const canManageFloor = roleHasPermission(staffUser.role, "floorManage");
+  const canManageFloor =
+    roleHasPermission(staffUser.role, "floorManage") && !staffUser.isDemo;
   const floorQuery = useQuery({
     queryKey: ["admin-floor"],
     queryFn: fetchAdminFloor,
@@ -611,7 +612,9 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
               </form>
             ) : (
               <p className="mt-4 border border-border bg-white p-4 text-sm text-secondary">
-                Добавлять и изменять столы могут владелец и менеджер.
+                {staffUser.isDemo
+                  ? "Демонстрационный режим: изменение зала недоступно."
+                  : "Добавлять и изменять столы могут владелец и менеджер."}
               </p>
             )}
 

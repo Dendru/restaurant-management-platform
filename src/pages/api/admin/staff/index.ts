@@ -52,5 +52,5 @@ export default withAdminApiAuth(
       },
     });
   },
-  { roles: rolesForPermission("staff") },
+  { roles: rolesForPermission("staff"), demo: "deny" },
 );

@@ -125,6 +125,7 @@ export default function AdminReservationsPage({
 
   const reservations = reservationsQuery.data?.reservations ?? [];
   const timezone = reservationsQuery.data?.timezone ?? "UTC";
+  const readOnly = staffUser.isDemo;
 
   return (
     <AdminShell staffUser={staffUser} active="reservations">
@@ -256,6 +257,7 @@ export default function AdminReservationsPage({
                   key={reservation.id}
                   reservation={reservation}
                   timezone={timezone}
+                  readOnly={readOnly}
                   isPending={
                     statusMutation.isPending &&
                     statusMutation.variables?.id === reservation.id
@@ -279,6 +281,7 @@ export default function AdminReservationsPage({
 interface ReservationTableRowProps {
   reservation: AdminReservationRow;
   timezone: string;
+  readOnly: boolean;
   isPending: boolean;
   onStatusChange: (status: ActionStatus) => void;
 }
@@ -286,6 +289,7 @@ interface ReservationTableRowProps {
 function ReservationTableRow({
   reservation,
   timezone,
+  readOnly,
   isPending,
   onStatusChange,
 }: ReservationTableRowProps) {
@@ -322,28 +326,32 @@ function ReservationTableRow({
         </span>
       </td>
       <td className="py-4">
-        <div className="flex flex-wrap gap-2">
-          {actions.map((status) => (
-            <button
-              key={status}
-              className={
-                status === ReservationStatus.CONFIRMED
-                  ? "button-primary min-h-8 px-2.5 py-1 text-xs"
-                  : "button-secondary min-h-8 px-2.5 py-1 text-xs"
-              }
-              type="button"
-              disabled={isPending}
-              onClick={() => onStatusChange(status)}
-            >
-              {isPending ? "Сохраняем…" : reservationStatusLabels[status]}
-            </button>
-          ))}
-          {actions.length === 0 && (
-            <span className="text-xs text-secondary">
-              Нет доступных действий
-            </span>
-          )}
-        </div>
+        {readOnly ? (
+          <span className="text-xs text-secondary">Только просмотр</span>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {actions.map((status) => (
+              <button
+                key={status}
+                className={
+                  status === ReservationStatus.CONFIRMED
+                    ? "button-primary min-h-8 px-2.5 py-1 text-xs"
+                    : "button-secondary min-h-8 px-2.5 py-1 text-xs"
+                }
+                type="button"
+                disabled={isPending}
+                onClick={() => onStatusChange(status)}
+              >
+                {isPending ? "Сохраняем…" : reservationStatusLabels[status]}
+              </button>
+            ))}
+            {actions.length === 0 && (
+              <span className="text-xs text-secondary">
+                Нет доступных действий
+              </span>
+            )}
+          </div>
+        )}
       </td>
     </tr>
   );

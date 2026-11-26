@@ -29,7 +29,16 @@ function createResponse() {
 }
 
 function staff(role: "OWNER" | "MANAGER" | "HOST") {
-  return { id: "staff-1", email: "manager@tablehouse.test", role };
+  return { id: "staff-1", email: "manager@tablehouse.test", role, isDemo: false };
+}
+
+function demoStaff(role: "OWNER" | "MANAGER" | "HOST" = "MANAGER") {
+  return {
+    id: "staff-demo",
+    email: "demo@tablehouse.test",
+    role,
+    isDemo: true,
+  };
 }
 
 function apiRequest(method: string): NextApiRequest {
@@ -184,5 +193,114 @@ describe("admin auth guards", () => {
       response,
       staff("MANAGER"),
     );
+  });
+
+  it("allows demo reads and blocks demo mutations by default", async () => {
+    const handler = vi.fn(
+      (_request: NextApiRequest, response: NextApiResponse) => {
+        response.status(200);
+      },
+    );
+    const protectedHandler = withAdminApiAuth(handler);
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(demoStaff());
+
+    const readResponse = createResponse();
+    await protectedHandler(apiRequest("GET"), readResponse);
+    expect(readResponse.status).toHaveBeenCalledWith(200);
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "GET" }),
+      readResponse,
+      demoStaff(),
+    );
+
+    const writeResponse = createResponse();
+    await protectedHandler(apiRequest("POST"), writeResponse);
+    expect(writeResponse.status).toHaveBeenCalledWith(403);
+    expect(writeResponse.json).toHaveBeenCalledWith({
+      success: false,
+      error: {
+        code: "DEMO_READ_ONLY",
+        message: "Демонстрационный режим: изменения недоступны",
+      },
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies demo reads when the route opts into deny", async () => {
+    const handler = vi.fn();
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(demoStaff());
+
+    const response = createResponse();
+    await withAdminApiAuth(handler, { demo: "deny" })(
+      apiRequest("GET"),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(403);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: "DEMO_READ_ONLY" }),
+      }),
+    );
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("allows an explicitly reviewed demo exception", async () => {
+    const handler = vi.fn(
+      (_request: NextApiRequest, response: NextApiResponse) => {
+        response.status(200);
+      },
+    );
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(demoStaff());
+
+    const response = createResponse();
+    await withAdminApiAuth(handler, { demo: "allow" })(
+      apiRequest("POST"),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("applies the demo policy before the role check", async () => {
+    const handler = vi.fn();
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(demoStaff("HOST"));
+
+    const response = createResponse();
+    await withAdminApiAuth(handler, { roles: ["OWNER"] })(
+      apiRequest("POST"),
+      response,
+    );
+
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: "DEMO_READ_ONLY" }),
+      }),
+    );
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin demo mutations before the demo policy", async () => {
+    const handler = vi.fn();
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(demoStaff());
+
+    const response = createResponse();
+    await withAdminApiAuth(handler)({
+      method: "POST",
+      headers: {
+        host: "tablehouse.test",
+        origin: "https://attacker.example",
+      },
+      socket: {},
+    } as unknown as NextApiRequest,
+    response);
+
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: "CSRF_REJECTED" }),
+      }),
+    );
+    expect(handler).not.toHaveBeenCalled();
   });
 });

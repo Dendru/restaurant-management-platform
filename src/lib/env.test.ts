@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { collectEnvIssues, getDatabaseUrl, getSessionSecret } from "@/lib/env";
+import {
+  collectEnvIssues,
+  getDatabaseUrl,
+  getSessionSecret,
+  readBooleanEnv,
+} from "@/lib/env";
 
 const databaseUrl = "postgresql://user:password@localhost:5432/tablehouse";
 const sessionSecret = "a".repeat(32);
@@ -80,5 +85,82 @@ describe("environment configuration", () => {
         SESSION_SECRET: sessionSecret,
       }),
     ).toEqual([]);
+  });
+
+  it("parses explicit boolean switches and rejects typos", () => {
+    expect(readBooleanEnv("FLAG", { FLAG: "true" })).toBe(true);
+    expect(readBooleanEnv("FLAG", { FLAG: "1" })).toBe(true);
+    expect(readBooleanEnv("FLAG", { FLAG: "false" })).toBe(false);
+    expect(readBooleanEnv("FLAG", { FLAG: "0" })).toBe(false);
+    expect(readBooleanEnv("FLAG", {})).toBe(false);
+    expect(readBooleanEnv("FLAG", {}, true)).toBe(true);
+    expect(() => readBooleanEnv("FLAG", { FLAG: "yes" })).toThrow(
+      /must be "true" or "false"/,
+    );
+  });
+
+  it("keeps demo configuration optional while demo mode is disabled", () => {
+    expect(
+      collectEnvIssues({
+        DATABASE_URL: databaseUrl,
+        SESSION_SECRET: sessionSecret,
+        DEMO_MODE_ENABLED: "false",
+        DEMO_DATABASE_NAME: "some-other-database",
+      }),
+    ).toEqual([]);
+  });
+
+  it("requires a matching demo database when demo mode is enabled", () => {
+    const base = {
+      DATABASE_URL: databaseUrl,
+      SESSION_SECRET: sessionSecret,
+      DEMO_MODE_ENABLED: "true",
+    };
+
+    expect(collectEnvIssues(base)).toEqual([
+      "DEMO_DATABASE_NAME must be set when DEMO_MODE_ENABLED=true.",
+    ]);
+
+    expect(
+      collectEnvIssues({
+        ...base,
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).toEqual([
+      "DEMO_DATABASE_NAME must match the database in DATABASE_URL when demo mode is enabled.",
+    ]);
+
+    expect(
+      collectEnvIssues({
+        ...base,
+        DEMO_DATABASE_NAME: "TABLEHOUSE",
+      }),
+    ).toEqual([]);
+  });
+
+  it("rejects malformed demo switches and demo credentials", () => {
+    expect(
+      collectEnvIssues({
+        DATABASE_URL: databaseUrl,
+        SESSION_SECRET: sessionSecret,
+        DEMO_MODE_ENABLED: "yes",
+      }),
+    ).toEqual(['DEMO_MODE_ENABLED must be "true" or "false".']);
+
+    const issues = collectEnvIssues({
+      DATABASE_URL: databaseUrl,
+      SESSION_SECRET: sessionSecret,
+      DEMO_MODE_ENABLED: "true",
+      DEMO_DATABASE_NAME: "tablehouse",
+      DEMO_STAFF_EMAIL: "not-an-email",
+      DEMO_STAFF_PASSWORD: "short",
+    });
+
+    expect(issues).toContain(
+      "DEMO_STAFF_EMAIL must be a valid email address.",
+    );
+    expect(issues).toContain(
+      "DEMO_STAFF_PASSWORD must contain between 16 and 128 characters.",
+    );
   });
 });

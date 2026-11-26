@@ -12,6 +12,7 @@ export type ServiceErrorCode =
   | "AUTH_REQUIRED"
   | "AUTH_RATE_LIMITED"
   | "FORBIDDEN"
+  | "DEMO_READ_ONLY"
   | "CSRF_REJECTED"
   | "STAFF_NOT_FOUND"
   | "DUPLICATE_EMAIL"

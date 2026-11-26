@@ -1,6 +1,12 @@
 import { compare, hash } from "bcryptjs";
 import { createPrismaClient } from "../src/lib/create-prisma-client";
 import { normalizePhoneNumber } from "../src/lib/phone";
+import {
+  assertDemoModeReady,
+  getDemoStaffEmail,
+  isDemoModeEnabled,
+} from "../src/server/auth/demo";
+import { evaluateDemoResetSafety } from "../src/server/demo/reset-guard";
 
 const idPrefix = "00000000-0000-4000-8000-";
 const restaurantId = `${idPrefix}000000000001`;
@@ -12,8 +18,12 @@ function stableId(value: number): string {
 interface SeedConfig {
   demoEnabled: boolean;
   isProduction: boolean;
+  isDemoDeployment: boolean;
+  resetDemo: boolean;
   restaurantName: string;
   staffEmail: string;
+  demoStaffEmail: string;
+  demoHoldMinutes: number;
 }
 
 function readBoolean(name: string, fallback: boolean): boolean {
@@ -34,12 +44,36 @@ function readBoolean(name: string, fallback: boolean): boolean {
  * SEED_ALLOW_DEMO_IN_PRODUCTION=true. Without the second flag a deploy-time
  * seed can never silently inject demo zones, tables and reservations into a
  * real restaurant database.
+ *
+ * Demo Mode is a separate, stricter deployment: DEMO_MODE_ENABLED=true must be
+ * paired with a DATABASE_URL that points exactly at DEMO_DATABASE_NAME. Any
+ * mismatch aborts before a database client is created. The demo database is
+ * always seeded with demo rows, and the production interlock does not apply
+ * because the database itself has been proven to be the demo database.
  */
 function resolveSeedConfig(): SeedConfig {
   const isProduction = process.env.NODE_ENV === "production";
-  const demoEnabled = readBoolean("SEED_DEMO_DATA", !isProduction);
+  const isDemoDeployment = isDemoModeEnabled(process.env);
+
+  if (isDemoDeployment) {
+    assertDemoModeReady(process.env);
+  }
+
+  const resetDemo = readBoolean("SEED_RESET_DEMO", false);
+
+  if (resetDemo && !isDemoDeployment) {
+    throw new Error(
+      "SEED_RESET_DEMO requires DEMO_MODE_ENABLED=true and DATABASE_URL " +
+        "pointing at DEMO_DATABASE_NAME.",
+    );
+  }
+
+  const demoEnabled = isDemoDeployment
+    ? true
+    : readBoolean("SEED_DEMO_DATA", !isProduction);
 
   if (
+    !isDemoDeployment &&
     isProduction &&
     demoEnabled &&
     !readBoolean("SEED_ALLOW_DEMO_IN_PRODUCTION", false)
@@ -63,7 +97,30 @@ function resolveSeedConfig(): SeedConfig {
     throw new Error("SEED_STAFF_EMAIL must be a valid email address.");
   }
 
-  return { demoEnabled, isProduction, restaurantName, staffEmail };
+  const demoStaffEmail = getDemoStaffEmail(process.env);
+  const holdRaw = process.env.SEED_DEMO_HOLD_MINUTES?.trim();
+  const demoHoldMinutes = holdRaw ? Number(holdRaw) : 10;
+
+  if (
+    !Number.isInteger(demoHoldMinutes) ||
+    demoHoldMinutes < 1 ||
+    demoHoldMinutes > 10_080
+  ) {
+    throw new Error(
+      "SEED_DEMO_HOLD_MINUTES must be an integer between 1 and 10080.",
+    );
+  }
+
+  return {
+    demoEnabled,
+    isProduction,
+    isDemoDeployment,
+    resetDemo,
+    restaurantName,
+    staffEmail,
+    demoStaffEmail,
+    demoHoldMinutes,
+  };
 }
 
 const seedConfig = resolveSeedConfig();
@@ -137,20 +194,67 @@ const daysFromToday = [
 ];
 
 async function seedRestaurant(): Promise<void> {
+  const canonical = {
+    name: seedConfig.restaurantName,
+    openTime: "10:00",
+    closeTime: "23:00",
+    slotIntervalMinutes: 30,
+    defaultDurationMinutes: 120,
+    timezone: "Europe/Moscow",
+    isActive: true,
+  };
+
   await prisma.restaurant.upsert({
     where: { id: restaurantId },
-    create: {
-      id: restaurantId,
-      name: seedConfig.restaurantName,
-      openTime: "10:00",
-      closeTime: "23:00",
-      slotIntervalMinutes: 30,
-      defaultDurationMinutes: 120,
-      timezone: "Europe/Moscow",
-      isActive: true,
-    },
-    update: {},
+    create: { id: restaurantId, ...canonical },
+    // A reset restores the canonical demo settings. A normal seed keeps the
+    // operator's existing configuration untouched.
+    update: seedConfig.resetDemo ? canonical : {},
   });
+}
+
+async function readDemoResetSnapshot() {
+  const [staff, reservations, customers, tables, zones] = await Promise.all([
+    prisma.staffUser.findMany({
+      select: { email: true, isDemo: true },
+    }),
+    prisma.reservation.count(),
+    prisma.customer.count(),
+    prisma.table.count(),
+    prisma.zone.count(),
+  ]);
+
+  return {
+    staff,
+    counts: { reservations, customers, tables, zones },
+  };
+}
+
+/**
+ * Clears the demo database before the canonical seed runs. The shared safety
+ * rules refuse to touch a database that contains non-demo staff or unexplained
+ * rows, so an environment mistake cannot erase a real restaurant.
+ */
+async function resetDemoDatabase(): Promise<void> {
+  const snapshot = await readDemoResetSnapshot();
+  const plan = evaluateDemoResetSafety(snapshot, seedConfig.demoStaffEmail);
+
+  if (!plan.allowed) {
+    throw new Error(`Refusing to reset the demo database: ${plan.reason}.`);
+  }
+
+  if (plan.mode === "initialize") {
+    return;
+  }
+
+  await prisma.$transaction([
+    prisma.reservation.deleteMany({}),
+    prisma.customer.deleteMany({}),
+    prisma.table.deleteMany({}),
+    prisma.zone.deleteMany({}),
+    prisma.restaurant.deleteMany({ where: { id: { not: restaurantId } } }),
+    prisma.staffUser.deleteMany({ where: { isDemo: true } }),
+  ]);
 }
 
 async function seedDemoCatalog(): Promise<void> {
@@ -213,10 +317,12 @@ async function seedDemoReservations(): Promise<void> {
   startOfToday.setUTCHours(0, 0, 0, 0);
 
   // Demo PENDING bookings get a real hold deadline so they behave like
-  // bookings created through the public API. They stop blocking their tables
-  // 10 minutes after seeding unless a manager confirms them first. Running the
-  // seed again restores the demo rows, including their holds.
-  const demoPendingHoldExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  // bookings created through the public API. The default is 10 minutes for
+  // local work; the public demo deployment sets a longer value because the
+  // account is read-only and cannot confirm the pending bookings.
+  const demoPendingHoldExpiresAt = new Date(
+    Date.now() + seedConfig.demoHoldMinutes * 60 * 1000,
+  );
 
   for (const [index, daysOffset] of daysFromToday.entries()) {
     const table = tableDefinitions[index % tableDefinitions.length];
@@ -262,7 +368,116 @@ async function seedDemoReservations(): Promise<void> {
   }
 }
 
+async function seedDemoStaff(): Promise<void> {
+  const demoPassword = process.env.DEMO_STAFF_PASSWORD?.trim();
+
+  if (!demoPassword) {
+    throw new Error(
+      `Set DEMO_STAFF_PASSWORD (at least 16 characters) to create the demo account (${seedConfig.demoStaffEmail}).`,
+    );
+  }
+
+  if (demoPassword.length < 16 || demoPassword.length > 128) {
+    throw new Error(
+      "DEMO_STAFF_PASSWORD must contain between 16 and 128 characters.",
+    );
+  }
+
+  const staffUsers = await prisma.staffUser.findMany({
+    select: {
+      id: true,
+      email: true,
+      isDemo: true,
+      passwordHash: true,
+    },
+  });
+
+  // A demo database must contain exactly one, explicitly flagged account.
+  // Refusing here also guarantees that an existing normal employee can never
+  // be converted into the public demo account by re-running the seed.
+  const nonDemoStaff = staffUsers.filter((member) => !member.isDemo);
+
+  if (nonDemoStaff.length > 0) {
+    throw new Error(
+      "Refusing to seed a demo database that contains non-demo staff accounts. " +
+        "The demo database must only hold the demo account.",
+    );
+  }
+
+  const unexpectedDemoStaff = staffUsers.filter(
+    (member) =>
+      member.isDemo &&
+      member.email.toLowerCase() !== seedConfig.demoStaffEmail,
+  );
+
+  if (unexpectedDemoStaff.length > 0) {
+    throw new Error(
+      `Refusing to seed a demo database that contains demo accounts other than ${seedConfig.demoStaffEmail}.`,
+    );
+  }
+
+  const existingStaffUser = staffUsers.find(
+    (member) => member.email.toLowerCase() === seedConfig.demoStaffEmail,
+  );
+
+  if (!existingStaffUser) {
+    await prisma.staffUser.create({
+      data: {
+        id: stableId(400),
+        email: seedConfig.demoStaffEmail,
+        passwordHash: await hash(demoPassword, 12),
+        role: "MANAGER",
+        isActive: true,
+        isDemo: true,
+      },
+    });
+    return;
+  }
+
+  const passwordMatches = await compare(
+    demoPassword,
+    existingStaffUser.passwordHash,
+  );
+
+  await prisma.staffUser.update({
+    where: { id: existingStaffUser.id },
+    data: {
+      role: "MANAGER",
+      isActive: true,
+      isDemo: true,
+      ...(passwordMatches
+        ? {}
+        : { passwordHash: await hash(demoPassword, 12) }),
+    },
+  });
+}
+
 async function seedStaff(): Promise<void> {
+  if (seedConfig.isDemoDeployment) {
+    await seedDemoStaff();
+    return;
+  }
+
+  // A normal seed must never add an owner to a database that already holds
+  // demo accounts, and it must not create a normal account with the reserved
+  // demo email. Both cases would blur the boundary between demo and real data.
+  const demoStaffCount = await prisma.staffUser.count({
+    where: { isDemo: true },
+  });
+
+  if (demoStaffCount > 0) {
+    throw new Error(
+      "This database contains demo staff accounts. Set DEMO_MODE_ENABLED=true " +
+        "and point DATABASE_URL at DEMO_DATABASE_NAME to seed it as a demo database.",
+    );
+  }
+
+  if (seedConfig.staffEmail === seedConfig.demoStaffEmail) {
+    throw new Error(
+      "SEED_STAFF_EMAIL must not use the demo account email. Use DEMO_STAFF_EMAIL for demo mode.",
+    );
+  }
+
   const seedStaffPassword = process.env.SEED_STAFF_PASSWORD;
   const existingStaffUser = await prisma.staffUser.findUnique({
     where: { email: seedConfig.staffEmail },
@@ -324,6 +539,10 @@ async function seedStaff(): Promise<void> {
 }
 
 async function main() {
+  if (seedConfig.resetDemo) {
+    await resetDemoDatabase();
+  }
+
   await seedRestaurant();
   await seedStaff();
 
@@ -344,8 +563,12 @@ async function main() {
 
   console.info("Seed completed:", {
     demoData: seedConfig.demoEnabled,
+    demoMode: seedConfig.isDemoDeployment,
+    resetDemo: seedConfig.resetDemo,
     configuredRestaurantName: seedConfig.restaurantName,
-    staffEmail: seedConfig.staffEmail,
+    staffEmail: seedConfig.isDemoDeployment
+      ? seedConfig.demoStaffEmail
+      : seedConfig.staffEmail,
     rows: {
       restaurants,
       zones,

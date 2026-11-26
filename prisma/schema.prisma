@@ -123,6 +123,9 @@ model StaffUser {
   passwordHash String
   role         StaffRole @default(MANAGER)
   isActive     Boolean   @default(true)
+  // Demo accounts are explicitly flagged in the database. The flag is read on
+  // every request, so changing a cookie cannot grant or remove demo access.
+  isDemo       Boolean   @default(false)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
 

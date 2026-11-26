@@ -37,6 +37,66 @@ CI использует только одноразовые учётные да�
 - Демонстрационные данные не удаляются при выключении demo-режима; для чистой
   production-базы используйте отдельную БД, а не очистку рабочей.
 
+## Demo-развёртывание
+
+Публичное демо — отдельная база `tablehouse_demo` и отдельный процесс
+приложения. Не включайте Demo Mode на рабочей базе: seed и reset откажутся
+работать при несовпадении имени, но лучшая защита — физически разные базы.
+
+1. Создайте базу и примените миграции:
+
+   ```bash
+   createdb tablehouse_demo
+   DATABASE_URL=postgresql://.../tablehouse_demo npm run db:deploy
+   ```
+
+2. Задайте окружение демо-процесса:
+
+   ```text
+   DATABASE_URL=postgresql://.../tablehouse_demo
+   DEMO_MODE_ENABLED=true
+   DEMO_DATABASE_NAME=tablehouse_demo
+   DEMO_STAFF_EMAIL=demo@tablehouse.test
+   DEMO_STAFF_PASSWORD=<16-128 символов>
+   SEED_DEMO_HOLD_MINUTES=1440
+   ```
+
+   `DATABASE_URL` должен указывать именно на `tablehouse_demo`; иначе вход в
+   демо, seed и reset будут закрыты.
+
+3. Наполните базу:
+
+   ```bash
+   npm run db:seed
+   ```
+
+   Seed создаст только демо-`MANAGER` и синтетические данные. `OWNER` в
+   демо-базе не создаётся.
+
+4. Проверьте reset без изменений и настройте ежедневный запуск:
+
+   ```bash
+   npm run demo:reset -- --dry-run
+   npm run demo:reset
+   ```
+
+   Пример cron для 03:00 Europe/Moscow:
+
+   ```cron
+   0 3 * * * cd /srv/tablehouse-demo && /usr/bin/npm run demo:reset >> /var/log/tablehouse-demo-reset.log 2>&1
+   ```
+
+   Reset удаляет все брони, гостей, столы, зоны и демо-аккаунт, затем запускает
+   seed заново. Команда откажется работать, если в базе есть обычные
+   сотрудники, поэтому случайно очистить рабочую базу нельзя.
+
+5. После развёртывания проверьте прямые API-запросы: чтение броней — `200`,
+   изменение брони — `403 DEMO_READ_ONLY`, настройки и сотрудники — `403
+   DEMO_READ_ONLY`. Публичные учётные данные добавьте в README только после
+   успешной проверки.
+
+Подробности и матрица прав — в [DEMO.md](./DEMO.md).
+
 ## Развёртывание в production
 
 Приложение — обычный Node.js-сервер Next.js; отдельный Docker-образ в
@@ -104,4 +164,5 @@ NODE_ENV=production npm run start
 - Нет Dockerfile и конфигурации конкретного хостинга; production-развёртывание
   выполняется на Node.js-сервере по инструкции выше.
 - Демонстрационные брони `TH-DEMO-*` обновляются при каждом seed. Не запускайте
-  demo-seed на базе с реальными данными.
+  demo-seed и `npm run demo:reset` на базе с реальными данными. Reset дополнительно
+  отказывается работать при наличии обычных сотрудников.

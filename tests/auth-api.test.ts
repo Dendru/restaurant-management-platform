@@ -66,6 +66,7 @@ describe("staff auth API", () => {
       id: "staff-1",
       email: "manager@tablehouse.test",
       role: "OWNER",
+      isDemo: false,
     });
     authMocks.getStaffSession.mockResolvedValue({
       save,
@@ -88,9 +89,41 @@ describe("staff auth API", () => {
           id: "staff-1",
           email: "manager@tablehouse.test",
           role: "OWNER",
+          isDemo: false,
         },
       },
     });
+  });
+
+  it("returns the demo flag for a demo login without credentials", async () => {
+    authMocks.authenticateStaff.mockResolvedValue({
+      id: "staff-demo",
+      email: "demo@tablehouse.test",
+      role: "MANAGER",
+      isDemo: true,
+    });
+    authMocks.getStaffSession.mockResolvedValue({
+      save: vi.fn(),
+      staffUserId: undefined,
+    });
+    const response = createResponse();
+
+    await loginHandler(loginRequest(), response);
+
+    expect(response.json).toHaveBeenCalledWith({
+      success: true,
+      data: {
+        user: {
+          id: "staff-demo",
+          email: "demo@tablehouse.test",
+          role: "MANAGER",
+          isDemo: true,
+        },
+      },
+    });
+    expect(response.json).not.toHaveBeenCalledWith(
+      expect.objectContaining({ passwordHash: expect.anything() }),
+    );
   });
 
   it("returns validation and CSRF errors before authenticating", async () => {
@@ -152,6 +185,7 @@ describe("staff auth API", () => {
       id: "staff-1",
       email: "manager@tablehouse.test",
       role: "OWNER",
+      isDemo: false,
     });
     authMocks.getStaffSession.mockResolvedValue({
       save: vi.fn(),
@@ -205,6 +239,7 @@ describe("staff auth API", () => {
       id: "staff-1",
       email: "manager@tablehouse.test",
       role: "OWNER",
+      isDemo: false,
     });
 
     await meHandler({ method: "GET" } as NextApiRequest, response);
@@ -216,6 +251,7 @@ describe("staff auth API", () => {
           id: "staff-1",
           email: "manager@tablehouse.test",
           role: "OWNER",
+          isDemo: false,
         },
       },
     });

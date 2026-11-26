@@ -118,6 +118,11 @@ export function AdminShell({ staffUser, active, children }: AdminShellProps) {
           </nav>
 
           <div className="order-2 flex items-center gap-3 sm:order-3">
+            {staffUser.isDemo && (
+              <span className="border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                Демо
+              </span>
+            )}
             <span className="hidden max-w-52 truncate text-right text-sm leading-tight text-secondary md:block">
               {staffUser.email}
               <span className="block text-xs text-secondary/80">
@@ -134,6 +139,14 @@ export function AdminShell({ staffUser, active, children }: AdminShellProps) {
             </button>
           </div>
         </div>
+        {staffUser.isDemo && (
+          <div className="border-t border-amber-200 bg-amber-50">
+            <div className="mx-auto max-w-7xl px-5 py-2.5 text-xs leading-5 text-amber-900 sm:px-8 lg:px-12">
+              Демонстрационный режим: данные доступны только для просмотра,
+              изменения отключены на сервере.
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10 lg:px-12">

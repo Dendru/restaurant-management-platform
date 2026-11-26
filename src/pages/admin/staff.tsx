@@ -47,6 +47,14 @@ export const getServerSideProps: GetServerSideProps<AdminStaffPageProps> =
       };
     }
 
+    // Staff management is never available to the demo account, even if its
+    // role is changed by mistake. The API applies the same rule independently.
+    if (access.staffUser.isDemo) {
+      return {
+        redirect: { destination: "/admin?forbidden=1", permanent: false },
+      };
+    }
+
     return { props: { staffUser: access.staffUser } };
   };
 

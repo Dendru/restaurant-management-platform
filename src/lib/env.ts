@@ -47,6 +47,25 @@ export function requireEnv(name: string, source: EnvSource = process.env): strin
   return value;
 }
 
+/**
+ * Parses a boolean environment switch. Only explicit "true"/"1" and
+ * "false"/"0" are accepted so a typo cannot silently enable a security
+ * sensitive mode such as demo access.
+ */
+export function readBooleanEnv(
+  name: string,
+  source: EnvSource = process.env,
+  fallback = false,
+): boolean {
+  const raw = source[name]?.trim().toLowerCase();
+
+  if (!raw) return fallback;
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
+
+  throw new Error(`${name} must be "true" or "false".`);
+}
+
 function assertPostgresUrl(name: string, value: string): void {
   let url: URL;
 
@@ -115,6 +134,58 @@ export function collectEnvIssues(source: EnvSource = process.env): string[] {
     const parsed = Number(proxyHops);
     if (!Number.isInteger(parsed) || parsed < 0) {
       issues.push("TRUSTED_PROXY_HOPS must be a non-negative integer when set.");
+    }
+  }
+
+  let demoEnabled = false;
+  try {
+    demoEnabled = readBooleanEnv("DEMO_MODE_ENABLED", source);
+  } catch (error) {
+    issues.push(
+      error instanceof Error
+        ? error.message
+        : "DEMO_MODE_ENABLED must be \"true\" or \"false\".",
+    );
+  }
+
+  if (demoEnabled) {
+    const expectedDatabase = readEnv("DEMO_DATABASE_NAME", source);
+
+    if (!expectedDatabase) {
+      issues.push(
+        "DEMO_DATABASE_NAME must be set when DEMO_MODE_ENABLED=true.",
+      );
+    } else {
+      try {
+        const actualDatabase = decodeURIComponent(
+          new URL(getDatabaseUrl(source)).pathname.slice(1),
+        );
+
+        if (
+          actualDatabase.toLowerCase() !== expectedDatabase.toLowerCase()
+        ) {
+          issues.push(
+            "DEMO_DATABASE_NAME must match the database in DATABASE_URL when demo mode is enabled.",
+          );
+        }
+      } catch {
+        // getDatabaseUrl already reported an invalid or missing DATABASE_URL.
+      }
+    }
+
+    const demoEmail = readEnv("DEMO_STAFF_EMAIL", source);
+    if (demoEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(demoEmail)) {
+      issues.push("DEMO_STAFF_EMAIL must be a valid email address.");
+    }
+
+    const demoPassword = readEnv("DEMO_STAFF_PASSWORD", source);
+    if (
+      demoPassword &&
+      (demoPassword.length < 16 || demoPassword.length > 128)
+    ) {
+      issues.push(
+        "DEMO_STAFF_PASSWORD must contain between 16 and 128 characters.",
+      );
     }
   }
 

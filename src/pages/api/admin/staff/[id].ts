@@ -44,5 +44,5 @@ export default withAdminApiAuth(
       return sendServiceError(response, error);
     }
   },
-  { roles: rolesForPermission("staff") },
+  { roles: rolesForPermission("staff"), demo: "deny" },
 );

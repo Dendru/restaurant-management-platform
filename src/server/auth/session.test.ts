@@ -45,6 +45,7 @@ describe("iron-session configuration", () => {
           email: "manager@tablehouse.test",
           role: "OWNER",
           isActive: true,
+          isDemo: false,
         }),
       },
     } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
@@ -55,10 +56,17 @@ describe("iron-session configuration", () => {
       id: "staff-1",
       email: "manager@tablehouse.test",
       role: "OWNER",
+      isDemo: false,
     });
     expect(database.staffUser.findUnique).toHaveBeenCalledWith({
       where: { id: "staff-1" },
-      select: { id: true, email: true, role: true, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isActive: true,
+        isDemo: true,
+      },
     });
   });
 
@@ -91,6 +99,31 @@ describe("iron-session configuration", () => {
           email: "manager@tablehouse.test",
           role: "OWNER",
           isActive: false,
+          isDemo: false,
+        }),
+      },
+    } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
+
+    await expect(
+      getCurrentStaffUser(request, response, database),
+    ).resolves.toBeNull();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("destroys a demo session when demo mode is not configured", async () => {
+    const destroy = vi.fn();
+    sessionMocks.getIronSession.mockResolvedValue({
+      staffUserId: "staff-demo",
+      destroy,
+    });
+    const database = {
+      staffUser: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "staff-demo",
+          email: "demo@tablehouse.test",
+          role: "MANAGER",
+          isActive: true,
+          isDemo: true,
         }),
       },
     } as unknown as NonNullable<Parameters<typeof getCurrentStaffUser>[2]>;
