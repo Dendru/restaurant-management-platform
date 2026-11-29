@@ -1,5 +1,5 @@
 import { compare, hash } from "bcryptjs";
-import { createPrismaClient } from "../src/lib/create-prisma-client";
+import { createDirectPrismaClient } from "../src/lib/create-prisma-client";
 import { normalizePhoneNumber } from "../src/lib/phone";
 import {
   assertDemoModeReady,
@@ -46,10 +46,11 @@ function readBoolean(name: string, fallback: boolean): boolean {
  * real restaurant database.
  *
  * Demo Mode is a separate, stricter deployment: DEMO_MODE_ENABLED=true must be
- * paired with a DATABASE_URL that points exactly at DEMO_DATABASE_NAME. Any
- * mismatch aborts before a database client is created. The demo database is
- * always seeded with demo rows, and the production interlock does not apply
- * because the database itself has been proven to be the demo database.
+ * paired with a direct database URL that points exactly at DEMO_DATABASE_NAME
+ * (DATABASE_URL, or PREVIEW_DATABASE_URL in a Vercel Preview). Any mismatch
+ * aborts before a database client is created. The demo database is always
+ * seeded with demo rows, and the production interlock does not apply because
+ * the database itself has been proven to be the demo database.
  */
 function resolveSeedConfig(): SeedConfig {
   const isProduction = process.env.NODE_ENV === "production";
@@ -63,8 +64,8 @@ function resolveSeedConfig(): SeedConfig {
 
   if (resetDemo && !isDemoDeployment) {
     throw new Error(
-      "SEED_RESET_DEMO requires DEMO_MODE_ENABLED=true and DATABASE_URL " +
-        "pointing at DEMO_DATABASE_NAME.",
+      "SEED_RESET_DEMO requires DEMO_MODE_ENABLED=true and the direct database " +
+        "URL (DATABASE_URL or PREVIEW_DATABASE_URL) pointing at DEMO_DATABASE_NAME.",
     );
   }
 
@@ -124,7 +125,7 @@ function resolveSeedConfig(): SeedConfig {
 }
 
 const seedConfig = resolveSeedConfig();
-const prisma = createPrismaClient();
+const prisma = createDirectPrismaClient();
 
 const zoneDefinitions = [
   { id: 10, name: "Основной зал" },
@@ -468,7 +469,8 @@ async function seedStaff(): Promise<void> {
   if (demoStaffCount > 0) {
     throw new Error(
       "This database contains demo staff accounts. Set DEMO_MODE_ENABLED=true " +
-        "and point DATABASE_URL at DEMO_DATABASE_NAME to seed it as a demo database.",
+        "and point the direct database URL (DATABASE_URL or PREVIEW_DATABASE_URL) " +
+        "at DEMO_DATABASE_NAME to seed it as a demo database.",
     );
   }
 

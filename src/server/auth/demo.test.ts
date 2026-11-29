@@ -112,4 +112,94 @@ describe("demo database guard", () => {
       }),
     ).not.toThrow();
   });
+
+  it("checks the direct URL and ignores DATABASE_URL_POOLED", () => {
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL: demoUrl,
+        DATABASE_URL_POOLED:
+          "postgresql://user:password@pooled.example.com:5432/tablehouse",
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL: "postgresql://user:password@localhost:5432/tablehouse",
+        DATABASE_URL_POOLED: demoUrl,
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).toThrow(/does not point to the configured demo database/);
+  });
+
+  it("fails closed when only the pooled URL is configured", () => {
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL_POOLED: demoUrl,
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).toThrow(/DATABASE_URL is not configured/);
+  });
+
+  it("matches Prisma Postgres database names literally", () => {
+    // Prisma Postgres names every database `postgres`, so this guard can only
+    // confirm the configured name. A demo deployment still needs its own
+    // database and project; isDemo and the reset guard remain the last line
+    // of defence.
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL:
+          "postgresql://user:password@db.prisma.io:5432/postgres?sslmode=require",
+        DEMO_DATABASE_NAME: "postgres",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL:
+          "postgresql://user:password@db.prisma.io:5432/postgres?sslmode=require",
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).toThrow(/does not point to the configured demo database/);
+  });
+
+  it("uses PREVIEW_DATABASE_URL in a Vercel Preview deployment", () => {
+    const previewDemoUrl =
+      "postgresql://preview:password@preview.example.com:5432/tablehouse_demo?sslmode=require";
+
+    expect(() =>
+      assertDemoDatabase({
+        VERCEL: "1",
+        VERCEL_ENV: "preview",
+        PREVIEW_DATABASE_URL: previewDemoUrl,
+        DATABASE_URL:
+          "postgresql://user:password@prod.example.com:5432/tablehouse",
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).not.toThrow();
+  });
+
+  it("does not fall back to DATABASE_URL in Preview", () => {
+    expect(() =>
+      assertDemoDatabase({
+        VERCEL: "1",
+        VERCEL_ENV: "preview",
+        PREVIEW_DATABASE_URL:
+          "postgresql://preview:password@preview.example.com:5432/tablehouse?sslmode=require",
+        DATABASE_URL: demoUrl,
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).toThrow(/PREVIEW_DATABASE_URL does not point to the configured demo database/);
+  });
+
+  it("fails closed when PREVIEW_DATABASE_URL is missing", () => {
+    expect(() =>
+      assertDemoDatabase({
+        VERCEL: "1",
+        VERCEL_ENV: "preview",
+        DATABASE_URL: demoUrl,
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).toThrow(/PREVIEW_DATABASE_URL is not configured/);
+  });
 });

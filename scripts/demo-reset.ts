@@ -5,7 +5,8 @@
  *   npm run demo:reset -- --dry-run
  *   npm run demo:reset
  *
- * The command refuses to run unless Demo Mode is enabled and DATABASE_URL
+ * The command refuses to run unless Demo Mode is enabled and the direct
+ * database URL (DATABASE_URL, or PREVIEW_DATABASE_URL in a Vercel Preview)
  * points at DEMO_DATABASE_NAME. It then checks the contents of the database
  * and refuses to clear anything that looks like a normal installation.
  *
@@ -16,7 +17,7 @@
  */
 import "dotenv/config";
 import { spawn } from "node:child_process";
-import { createPrismaClient } from "../src/lib/create-prisma-client";
+import { createDirectPrismaClient } from "../src/lib/create-prisma-client";
 import {
   assertDemoModeReady,
   getDemoDatabaseName,
@@ -39,8 +40,8 @@ function printHelp(): void {
       "  --dry-run   Print what would be cleared and exit without changes.",
       "  --help      Show this message.",
       "",
-      "The reset only runs when DEMO_MODE_ENABLED=true and DATABASE_URL",
-      "points exactly at DEMO_DATABASE_NAME.",
+      "The reset only runs when DEMO_MODE_ENABLED=true and the direct database",
+      "URL (DATABASE_URL or PREVIEW_DATABASE_URL) points exactly at DEMO_DATABASE_NAME.",
     ].join("\n"),
   );
 }
@@ -82,7 +83,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const prisma = createPrismaClient();
+  const prisma = createDirectPrismaClient();
 
   try {
     const [staff, reservations, customers, tables, zones] = await Promise.all([

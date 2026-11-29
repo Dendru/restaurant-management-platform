@@ -35,6 +35,16 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.{ts,tsx}"],
     // Database tests must opt in to an isolated PostgreSQL database.
-    env: testDatabaseUrl ? { DATABASE_URL: testDatabaseUrl } : {},
+    // Vercel-related variables are cleared explicitly: a developer may have
+    // pulled Preview environment variables into `.env`, and tests must never
+    // fall back to a cloud database through the pooled or Preview URLs.
+    env: {
+      ...(testDatabaseUrl ? { DATABASE_URL: testDatabaseUrl } : {}),
+      VERCEL: "",
+      VERCEL_ENV: "",
+      DATABASE_URL_POOLED: "",
+      PREVIEW_DATABASE_URL: "",
+      PREVIEW_DATABASE_URL_POOLED: "",
+    },
   },
 });

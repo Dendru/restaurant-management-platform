@@ -2,6 +2,13 @@
 // npm install --save-dev prisma dotenv
 import "dotenv/config";
 import { defineConfig, env } from "prisma/config";
+import { getDirectDatabaseUrlName } from "./src/lib/database-env";
+
+// Prisma CLI, migrations, the seed and the demo reset always use the direct
+// URL. In a Vercel Preview build this is PREVIEW_DATABASE_URL; locally and in
+// Production it is DATABASE_URL. The selector lives in a dependency-free
+// module so the application and Prisma cannot drift apart.
+const directDatabaseUrlName = getDirectDatabaseUrlName(process.env);
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -10,6 +17,6 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    url: env(directDatabaseUrlName),
   },
 });

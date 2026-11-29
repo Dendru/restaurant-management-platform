@@ -1,4 +1,5 @@
 import { getDatabaseUrl, readBooleanEnv, readEnv } from "@/lib/env";
+import { getDirectDatabaseUrlName } from "@/lib/database-env";
 
 type DemoEnvSource = Record<string, string | undefined>;
 
@@ -33,7 +34,7 @@ export function databaseNameFromUrl(databaseUrl: string): string {
   const name = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
 
   if (!name) {
-    throw new Error("DATABASE_URL does not contain a database name.");
+    throw new Error("The database URL does not contain a database name.");
   }
 
   return name;
@@ -53,8 +54,10 @@ export function assertDemoDatabase(
     throw new Error("DEMO_DATABASE_NAME is not configured.");
   }
 
-  if (!readEnv("DATABASE_URL", source)) {
-    throw new Error("DATABASE_URL is not configured.");
+  const directDatabaseUrlName = getDirectDatabaseUrlName(source);
+
+  if (!readEnv(directDatabaseUrlName, source)) {
+    throw new Error(`${directDatabaseUrlName} is not configured.`);
   }
 
   let actual: string;
@@ -62,12 +65,14 @@ export function assertDemoDatabase(
   try {
     actual = databaseNameFromUrl(getDatabaseUrl(source));
   } catch {
-    throw new Error("DATABASE_URL is not a valid PostgreSQL connection URL.");
+    throw new Error(
+      `${directDatabaseUrlName} is not a valid PostgreSQL connection URL.`,
+    );
   }
 
   if (actual.toLowerCase() !== expected.toLowerCase()) {
     throw new Error(
-      `Refusing demo mode: DATABASE_URL does not point to the configured demo database "${expected}".`,
+      `Refusing demo mode: ${directDatabaseUrlName} does not point to the configured demo database "${expected}".`,
     );
   }
 }

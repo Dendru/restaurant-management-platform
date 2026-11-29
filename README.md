@@ -182,7 +182,10 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git.
 
 | Variable                        | Required  | Purpose                                                                                                        |
 | ------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                  | yes       | PostgreSQL connection string for the app, Prisma and the seed. Add `sslmode` for managed PostgreSQL.            |
+| `DATABASE_URL`                  | yes       | Direct PostgreSQL URL for Production, local development and CI: Prisma CLI, migrations, seed, demo reset and the app fallback. Add `sslmode` for managed PostgreSQL. |
+| `DATABASE_URL_POOLED`           | no        | Pooled URL for Production and local application traffic; falls back to `DATABASE_URL` when empty. The Vercel Prisma Postgres integration may provide it automatically; if missing, add it from Prisma Console. |
+| `PREVIEW_DATABASE_URL`          | for Preview | Direct URL of the Preview database. Required when `VERCEL_ENV=preview`; never falls back to `DATABASE_URL`. |
+| `PREVIEW_DATABASE_URL_POOLED`   | for Preview | Pooled URL of the Preview database. Required when `VERCEL_ENV=preview`; never falls back to `DATABASE_URL_POOLED`. |
 | `SESSION_SECRET`                | yes       | Session cookie encryption key, at least 32 characters. The placeholder from `.env.example` is rejected in production. |
 | `TEST_DATABASE_URL`             | for tests | Separate `tablehouse_test` database; without it integration tests are skipped.                                  |
 | `SEED_STAFF_EMAIL`              | no        | Email of the first staff member; defaults to `manager@tablehouse.test`, set a real one for production.          |
@@ -193,22 +196,24 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git.
 | `SEED_BASE_DATE`                | no        | `YYYY-MM-DD` date used as the base for generated demo data.                                                     |
 | `SEED_DEMO_HOLD_MINUTES`        | no        | Lifetime of seeded `PENDING` demo bookings in minutes; defaults to `10`. Use `1440` for the public demo.        |
 | `DEMO_MODE_ENABLED`             | no        | `true` enables the public read-only demo account. Disabled by default.                                          |
-| `DEMO_DATABASE_NAME`            | for demo  | Demo database name; must exactly match the database in `DATABASE_URL`.                                          |
+| `DEMO_DATABASE_NAME`            | for demo  | Demo database name; must exactly match the database in `DATABASE_URL` (the direct URL).                        |
 | `DEMO_STAFF_EMAIL`              | no        | Demo account email; defaults to `demo@tablehouse.test`.                                                          |
 | `DEMO_STAFF_PASSWORD`           | for demo  | Password of the demo `MANAGER` (16–128 characters); required by the demo seed and reset.                        |
 | `TRUSTED_PROXY_HOPS`            | no        | Number of trusted reverse proxies in front of the app; defaults to `0`.                                          |
 
 Required variables are validated centrally in `src/lib/env.ts` at server start
-(`src/instrumentation.ts`) and when the Prisma Client is created. Error messages
-contain only variable names and format requirements — values and secrets never
-reach the logs.
+(`src/instrumentation.ts`) and when the Prisma Client is created. The required
+set depends on the deployment: Production and local development use
+`DATABASE_URL`, while `VERCEL_ENV=preview` requires both `PREVIEW_DATABASE_URL`
+and `PREVIEW_DATABASE_URL_POOLED`. Error messages contain only variable names
+and format requirements — values and secrets never reach the logs.
 
 ## Scripts
 
 | Script                 | Description                                              |
 | ---------------------- | -------------------------------------------------------- |
 | `npm run dev`          | Start the development server.                             |
-| `npm run build`        | Production build.                                         |
+| `npm run build`        | Generate Prisma Client and run the production build.      |
 | `npm run start`        | Start the production server (`PORT`, default `3000`).     |
 | `npm run lint`         | ESLint.                                                   |
 | `npm run typecheck`    | TypeScript without emitting files.                        |
@@ -222,6 +227,23 @@ reach the logs.
 | `npm run db:test:deploy` | Apply migrations to `tablehouse_test`.                  |
 | `npm run db:test:status` | Show migration status of `tablehouse_test`.             |
 
+## Deploying to Vercel with Prisma Postgres
+
+Tablehouse selects the database by `VERCEL_ENV`. Production uses
+`DATABASE_URL` and `DATABASE_URL_POOLED`; Preview uses
+`PREVIEW_DATABASE_URL` and `PREVIEW_DATABASE_URL_POOLED` and fails closed if
+either is missing, without falling back to Production. Locally and in CI the
+existing `DATABASE_URL` / `DATABASE_URL_POOLED` scheme is unchanged. Enable
+System Environment Variables in the Vercel project so `VERCEL_ENV` is
+available.
+
+The running application uses the pooled URL; Prisma CLI, migrations, the seed
+and the demo reset use the direct URL of the same environment. `npm run build`
+runs `prisma generate && next build` and never connects to the database, applies
+migrations or seeds data. Run those steps manually with the direct URL, keep a
+separate database in the Preview scope, and use a separate project and database
+for Demo Mode. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Testing
 
 ```bash
@@ -232,7 +254,10 @@ npm test
 
 - Unit and API tests run without a database.
 - Integration tests are enabled when `TEST_DATABASE_URL` is set; Vitest swaps
-  `DATABASE_URL` for the test database, so working data is never touched.
+  `DATABASE_URL` for the test database and clears `DATABASE_URL_POOLED`,
+  `PREVIEW_DATABASE_URL`, `PREVIEW_DATABASE_URL_POOLED` and `VERCEL_ENV`, so
+  working data is never touched and pulled Vercel variables cannot redirect
+  tests to a cloud database.
 - Prepare the test database with `npm run db:test:deploy` and inspect it with
   `npm run db:test:status`. Both commands reject a URL that does not point
   exactly to `tablehouse_test`.
