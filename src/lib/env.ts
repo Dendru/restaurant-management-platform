@@ -11,6 +11,8 @@ import {
   getDatabaseTarget,
   getDirectDatabaseUrlName,
   getPooledDatabaseUrlName,
+  readDatabaseName,
+  readDatabaseSchema,
   type DatabaseTarget,
   type EnvSource,
 } from "./database-env";
@@ -251,6 +253,16 @@ export function collectEnvIssues(source: EnvSource = process.env): string[] {
     }
   }
 
+  const pendingHold = source.PENDING_HOLD_MINUTES?.trim();
+  if (pendingHold) {
+    const minutes = Number(pendingHold);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10_080) {
+      issues.push(
+        "PENDING_HOLD_MINUTES must be an integer between 1 and 10080.",
+      );
+    }
+  }
+
   let demoEnabled = false;
   try {
     demoEnabled = readBooleanEnv("DEMO_MODE_ENABLED", source);
@@ -274,16 +286,43 @@ export function collectEnvIssues(source: EnvSource = process.env): string[] {
         // Demo mode deliberately inspects the direct URL. On Vercel the pooled
         // URL may omit the database path, and the guard must compare the same
         // value that Prisma CLI and the reset script use.
-        const actualDatabase = decodeURIComponent(
-          new URL(getDatabaseUrl(source)).pathname.slice(1),
-        );
+        const directDatabaseUrl = getDatabaseUrl(source);
+        const actualDatabase = readDatabaseName(directDatabaseUrl);
 
         if (
+          !actualDatabase ||
           actualDatabase.toLowerCase() !== expectedDatabase.toLowerCase()
         ) {
           issues.push(
             `DEMO_DATABASE_NAME must match the database in ${getDirectDatabaseUrlName(source)} when demo mode is enabled.`,
           );
+        }
+
+        // Optional second guard for demo deployments that share a PostgreSQL
+        // database but isolate the demo in a dedicated schema (for example the
+        // Preview database). Without it, every Prisma Postgres database named
+        // `postgres` would look identical to the demo guard.
+        const expectedSchema = readEnv("DEMO_DATABASE_SCHEMA", source);
+
+        if (expectedSchema) {
+          if (readDatabaseSchema(directDatabaseUrl) !== expectedSchema) {
+            issues.push(
+              `DEMO_DATABASE_SCHEMA must match the schema in ${getDirectDatabaseUrlName(source)} when demo mode is enabled.`,
+            );
+          }
+
+          // The running application reads the pooled URL when one is
+          // configured. If that URL lost ?schema=, every runtime query would
+          // silently fall back to `public` while the direct guard passed.
+          if (readEnv(getPooledDatabaseUrlName(source), source)) {
+            const runtimeDatabaseUrl = getRuntimeDatabaseUrl(source);
+
+            if (readDatabaseSchema(runtimeDatabaseUrl) !== expectedSchema) {
+              issues.push(
+                `DEMO_DATABASE_SCHEMA must match the schema in ${getPooledDatabaseUrlName(source)} when demo mode is enabled.`,
+              );
+            }
+          }
         }
       } catch {
         // getDatabaseUrl already reported an invalid or missing direct URL.

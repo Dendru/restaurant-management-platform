@@ -1,12 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import {
   availabilityQuerySchema,
   createReservationSchema,
+  MAX_PARTY_SIZE,
   reservationContactSchema,
   type CreateReservationRequest,
   type ReservationContact,
@@ -20,12 +21,34 @@ import {
 import { ApiRequestError } from "@/types/api";
 import type { PublicRestaurantProfile } from "@/server/services/restaurant-profile";
 
-const visitSchema = z.object({
-  date: availabilityQuerySchema.shape.date,
-  guestCount: z.number().int().min(1).max(12),
-});
+/**
+ * The visit step validates against the restaurant-local "today" and the
+ * largest table on the floor. Building the schema per render keeps a page left
+ * open past midnight from accepting yesterday, and stops the form from
+ * offering a party size the floor cannot seat.
+ */
+function createVisitSchema(today: string, maxPartySize: number) {
+  return z.object({
+    date: availabilityQuerySchema.shape.date.refine((value) => {
+      // Let the base schema report a malformed date; only compare real dates.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return true;
 
-type VisitFields = z.infer<typeof visitSchema>;
+      try {
+        return (
+          Temporal.PlainDate.compare(
+            Temporal.PlainDate.from(value),
+            Temporal.PlainDate.from(today),
+          ) >= 0
+        );
+      } catch {
+        return true;
+      }
+    }, "Выберите сегодняшнюю или будущую дату"),
+    guestCount: z.number().int().min(1).max(maxPartySize),
+  });
+}
+
+type VisitFields = z.infer<ReturnType<typeof createVisitSchema>>;
 type Step = "visit" | "contact" | "review";
 type SubmissionError = {
   kind: "conflict" | "validation" | "network" | "rate-limit" | "server";
@@ -58,6 +81,15 @@ function formatReservationDateTime(value: string, timezone: string): string {
   }).format(new Date(value));
 }
 
+function guestNoun(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+
+  if (mod10 === 1 && mod100 !== 11) return "гость";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "гостя";
+  return "гостей";
+}
+
 function getSubmissionError(error: unknown): SubmissionError {
   if (!(error instanceof ApiRequestError)) {
     return {
@@ -75,6 +107,14 @@ function getSubmissionError(error: unknown): SubmissionError {
   }
 
   if (error.status === 409) {
+    if (error.code === "NO_TABLE_AVAILABLE") {
+      return {
+        kind: "validation",
+        message:
+          "Для выбранного количества гостей нет подходящего стола. Измените количество гостей или выберите другой день.",
+      };
+    }
+
     return {
       kind: "conflict",
       message: "Это время уже заняли. Выберите другой доступный слот.",
@@ -129,7 +169,8 @@ function StepMarker({ current }: { current: Step }) {
             }`}
           >
             <span className={`font-semibold ${active ? "text-primary" : ""}`}>
-              {complete ? "✓" : step.number}
+              <span aria-hidden="true">{complete ? "✓" : step.number}</span>
+              {complete && <span className="sr-only">выполнено</span>}
             </span>
             <span>{step.label}</span>
           </li>
@@ -139,11 +180,11 @@ function StepMarker({ current }: { current: Step }) {
   );
 }
 
-function FieldError({ children }: { children?: string }) {
+function FieldError({ id, children }: { id: string; children?: string }) {
   if (!children) return null;
 
   return (
-    <p className="mt-1.5 text-sm text-red-700" role="alert">
+    <p id={id} className="mt-1.5 text-sm text-red-700" role="alert">
       {children}
     </p>
   );
@@ -152,7 +193,16 @@ function FieldError({ children }: { children?: string }) {
 export function BookingForm({ restaurant }: BookingFormProps) {
   const queryClient = useQueryClient();
   const timezone = restaurant?.timezone ?? "UTC";
-  const today = useMemo(() => getRestaurantToday(timezone), [timezone]);
+  const maxPartySize = Math.max(
+    1,
+    Math.min(MAX_PARTY_SIZE, restaurant?.maxPartySize ?? MAX_PARTY_SIZE),
+  );
+  const today = getRestaurantToday(timezone);
+  const visitSchema = useMemo(
+    () => createVisitSchema(today, maxPartySize),
+    [today, maxPartySize],
+  );
+  const defaultGuestCount = Math.min(2, maxPartySize);
   const [step, setStep] = useState<Step>("visit");
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [reviewContact, setReviewContact] = useState<ReservationContact | null>(
@@ -160,11 +210,14 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   );
   const [submissionError, setSubmissionError] =
     useState<SubmissionError | null>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const successHeadingRef = useRef<HTMLHeadingElement>(null);
+  const hasMounted = useRef(false);
 
   const visitForm = useForm<VisitFields>({
     resolver: zodResolver(visitSchema),
     mode: "onChange",
-    defaultValues: { date: today, guestCount: 2 },
+    defaultValues: { date: today, guestCount: defaultGuestCount },
   });
   const contactForm = useForm<
     ReservationContactInput,
@@ -202,11 +255,19 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   });
 
   const slots = availabilityQuery.data?.slots ?? [];
+  const availabilityError = availabilityQuery.error;
   const availabilityErrorMessage =
-    availabilityQuery.error instanceof ApiRequestError &&
-    availabilityQuery.error.status === 429
-      ? "Слишком много запросов. Подождите немного и обновите свободное время."
+    availabilityError instanceof ApiRequestError
+      ? availabilityError.status === 429
+        ? "Слишком много запросов. Подождите немного и обновите свободное время."
+        : availabilityError.status >= 400 && availabilityError.status < 500
+          ? availabilityError.message
+          : "Не удалось загрузить свободное время."
       : "Не удалось загрузить свободное время.";
+  const canRetryAvailability =
+    !(availabilityError instanceof ApiRequestError) ||
+    availabilityError.status === 0 ||
+    availabilityError.status >= 500;
   const isSelectedSlotAvailable = slots.some(
     ({ time }) => time === selectedTime,
   );
@@ -220,6 +281,21 @@ export function BookingForm({ restaurant }: BookingFormProps) {
     onSuccess: () => setSubmissionError(null),
     onError: (error) => setSubmissionError(getSubmissionError(error)),
   });
+
+  // Move focus to the new step (and to the receipt on success) so keyboard and
+  // screen-reader users are not dropped back to <body> when the panel swaps.
+  useEffect(() => {
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
+
+    if (bookingMutation.isSuccess) {
+      successHeadingRef.current?.focus();
+    } else {
+      stepHeadingRef.current?.focus();
+    }
+  }, [step, bookingMutation.isSuccess]);
 
   const handleVisitContinue = visitForm.handleSubmit(() => {
     if (!selectedTime || !isSelectedSlotAvailable) {
@@ -236,6 +312,9 @@ export function BookingForm({ restaurant }: BookingFormProps) {
   });
 
   function handleReservationSubmit() {
+    // The button is disabled while pending, but guard the handler as well so a
+    // double activation cannot create two bookings from one review screen.
+    if (bookingMutation.isPending) return;
     if (!date || !guestCount || !selectedTime || !reviewContact) return;
 
     const request: CreateReservationRequest = {
@@ -273,12 +352,15 @@ export function BookingForm({ restaurant }: BookingFormProps) {
 
   function startNewReservation() {
     bookingMutation.reset();
-    visitForm.reset({ date: today, guestCount: 2 });
+    visitForm.reset({ date: today, guestCount: defaultGuestCount });
     contactForm.reset({ customer: { name: "", phone: "" }, comment: "" });
     setSelectedTime(null);
     setReviewContact(null);
     setSubmissionError(null);
     setStep("visit");
+    // The slot just booked is still cached under the same query key. Without
+    // this invalidation the next guest could see and reuse that exact slot.
+    void queryClient.invalidateQueries({ queryKey: ["availability"] });
   }
 
   const reservation = bookingMutation.data;
@@ -299,7 +381,9 @@ export function BookingForm({ restaurant }: BookingFormProps) {
           </div>
           <h2
             id="booking-success-title"
-            className="mt-5 font-serif text-3xl leading-tight text-foreground sm:text-4xl"
+            ref={successHeadingRef}
+            tabIndex={-1}
+            className="mt-5 font-serif text-3xl leading-tight text-foreground outline-none sm:text-4xl"
           >
             Спасибо, {reviewContact?.customer.name}
           </h2>
@@ -370,7 +454,9 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             <p className="eyebrow">Шаг 1 из 3</p>
             <h2
               id="booking-title"
-              className="mt-2 font-serif text-3xl text-foreground"
+              ref={stepHeadingRef}
+              tabIndex={-1}
+              className="mt-2 font-serif text-3xl text-foreground outline-none"
             >
               Выберите время
             </h2>
@@ -389,11 +475,16 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   min={today}
                   className="field-control"
                   aria-invalid={Boolean(visitForm.formState.errors.date)}
+                  aria-describedby={
+                    visitForm.formState.errors.date
+                      ? "visit-date-error"
+                      : undefined
+                  }
                   {...visitForm.register("date", {
                     onChange: () => setSelectedTime(null),
                   })}
                 />
-                <FieldError>
+                <FieldError id="visit-date-error">
                   {visitForm.formState.errors.date?.message}
                 </FieldError>
               </div>
@@ -404,19 +495,28 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                 <select
                   id="guest-count"
                   className="field-control"
+                  aria-invalid={Boolean(visitForm.formState.errors.guestCount)}
+                  aria-describedby={
+                    visitForm.formState.errors.guestCount
+                      ? "guest-count-error"
+                      : undefined
+                  }
                   {...visitForm.register("guestCount", {
                     valueAsNumber: true,
                     onChange: () => setSelectedTime(null),
                   })}
                 >
-                  {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                  {Array.from({ length: maxPartySize }, (_, index) => index + 1).map(
                     (count) => (
                       <option key={count} value={count}>
-                        {count} {count === 1 ? "гость" : "гостей"}
+                        {count} {guestNoun(count)}
                       </option>
                     ),
                   )}
                 </select>
+                <FieldError id="guest-count-error">
+                  {visitForm.formState.errors.guestCount?.message}
+                </FieldError>
               </div>
             </div>
 
@@ -441,13 +541,15 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   role="alert"
                 >
                   <p>{availabilityErrorMessage}</p>
-                  <button
-                    type="button"
-                    className="mt-2 font-semibold underline"
-                    onClick={() => void availabilityQuery.refetch()}
-                  >
-                    Повторить
-                  </button>
+                  {canRetryAvailability && (
+                    <button
+                      type="button"
+                      className="mt-2 font-semibold underline"
+                      onClick={() => void availabilityQuery.refetch()}
+                    >
+                      Повторить
+                    </button>
+                  )}
                 </div>
               )}
               {!availabilityQuery.isPending &&
@@ -507,13 +609,15 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             <p className="eyebrow">Шаг 2 из 3</p>
             <h2
               id="booking-title"
-              className="mt-2 font-serif text-3xl text-foreground"
+              ref={stepHeadingRef}
+              tabIndex={-1}
+              className="mt-2 font-serif text-3xl text-foreground outline-none"
             >
               Ваши контакты
             </h2>
             <p className="mt-2 text-sm leading-6 text-secondary">
               {formatDate(date)} · {selectedTime} · {guestCount}{" "}
-              {guestCount === 1 ? "гость" : "гостей"}
+              {guestNoun(guestCount)}
             </p>
 
             <div className="mt-7 space-y-5">
@@ -529,9 +633,14 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   aria-invalid={Boolean(
                     contactForm.formState.errors.customer?.name,
                   )}
+                  aria-describedby={
+                    contactForm.formState.errors.customer?.name
+                      ? "guest-name-error"
+                      : undefined
+                  }
                   {...contactForm.register("customer.name")}
                 />
-                <FieldError>
+                <FieldError id="guest-name-error">
                   {contactForm.formState.errors.customer?.name?.message}
                 </FieldError>
               </div>
@@ -549,12 +658,17 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   aria-invalid={Boolean(
                     contactForm.formState.errors.customer?.phone,
                   )}
+                  aria-describedby={
+                    contactForm.formState.errors.customer?.phone
+                      ? "guest-phone-error"
+                      : undefined
+                  }
                   {...contactForm.register("customer.phone")}
                 />
                 <p className="mt-1.5 text-xs text-secondary">
                   Введите номер с кодом страны. Проверим формат перед отправкой.
                 </p>
-                <FieldError>
+                <FieldError id="guest-phone-error">
                   {contactForm.formState.errors.customer?.phone?.message}
                 </FieldError>
               </div>
@@ -571,9 +685,15 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                   maxLength={500}
                   className="field-control min-h-24 resize-y"
                   placeholder="Пожелания к визиту"
+                  aria-invalid={Boolean(contactForm.formState.errors.comment)}
+                  aria-describedby={
+                    contactForm.formState.errors.comment
+                      ? "booking-comment-error"
+                      : undefined
+                  }
                   {...contactForm.register("comment")}
                 />
-                <FieldError>
+                <FieldError id="booking-comment-error">
                   {contactForm.formState.errors.comment?.message}
                 </FieldError>
               </div>
@@ -599,7 +719,9 @@ export function BookingForm({ restaurant }: BookingFormProps) {
             <p className="eyebrow">Шаг 3 из 3</p>
             <h2
               id="booking-title"
-              className="mt-2 font-serif text-3xl text-foreground"
+              ref={stepHeadingRef}
+              tabIndex={-1}
+              className="mt-2 font-serif text-3xl text-foreground outline-none"
             >
               Проверьте заявку
             </h2>
@@ -627,7 +749,8 @@ export function BookingForm({ restaurant }: BookingFormProps) {
                 role="alert"
               >
                 <p>{submissionError.message}</p>
-                {submissionError.kind === "conflict" && (
+                {(submissionError.kind === "conflict" ||
+                  submissionError.kind === "validation") && (
                   <button
                     type="button"
                     className="mt-2 font-semibold underline"

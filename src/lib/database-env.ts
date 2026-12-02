@@ -80,6 +80,34 @@ export function isPreviewDeployment(
   return getDatabaseTarget(source) === "preview";
 }
 
+/**
+ * Database name from a PostgreSQL URL. Returns `undefined` for a malformed URL
+ * or a URL without a path, so callers can fail closed without echoing the
+ * connection string.
+ */
+export function readDatabaseName(databaseUrl: string): string | undefined {
+  try {
+    const name = decodeURIComponent(
+      new URL(databaseUrl).pathname.replace(/^\/+/, ""),
+    );
+    return name || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Schema selected by the `schema` query parameter. PostgreSQL defaults to
+ * `public`, which is also what Prisma uses when the parameter is absent.
+ */
+export function readDatabaseSchema(databaseUrl: string): string {
+  try {
+    return new URL(databaseUrl).searchParams.get("schema")?.trim() || "public";
+  } catch {
+    return "public";
+  }
+}
+
 /** Direct URL: Prisma CLI, migrations, seed, demo reset and the demo guard. */
 export function getDirectDatabaseUrlName(
   source: EnvSource = process.env,

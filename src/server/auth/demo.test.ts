@@ -4,6 +4,7 @@ import {
   assertDemoModeReady,
   databaseNameFromUrl,
   DEFAULT_DEMO_STAFF_EMAIL,
+  getDemoDatabaseSchema,
   getDemoStaffEmail,
   isDemoModeEnabled,
   isDemoStaff,
@@ -161,6 +162,75 @@ describe("demo database guard", () => {
         DEMO_DATABASE_NAME: "tablehouse_demo",
       }),
     ).toThrow(/does not point to the configured demo database/);
+  });
+
+  it("requires the configured demo schema when DEMO_DATABASE_SCHEMA is set", () => {
+    const schemaUrl =
+      "postgresql://user:password@db.prisma.io:5432/postgres?schema=tablehouse_demo&sslmode=require";
+
+    expect(getDemoDatabaseSchema({ DEMO_DATABASE_SCHEMA: "  demo  " })).toBe(
+      "demo",
+    );
+
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL: schemaUrl,
+        DEMO_DATABASE_NAME: "postgres",
+        DEMO_DATABASE_SCHEMA: "tablehouse_demo",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL:
+          "postgresql://user:password@db.prisma.io:5432/postgres?schema=public&sslmode=require",
+        DEMO_DATABASE_NAME: "postgres",
+        DEMO_DATABASE_SCHEMA: "tablehouse_demo",
+      }),
+    ).toThrow(/does not use the configured demo schema/);
+
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL:
+          "postgresql://user:password@db.prisma.io:5432/postgres?sslmode=require",
+        DEMO_DATABASE_NAME: "postgres",
+        DEMO_DATABASE_SCHEMA: "tablehouse_demo",
+      }),
+    ).toThrow(/does not use the configured demo schema/);
+  });
+
+  it("requires the pooled URL to select the same demo schema", () => {
+    const base = {
+      DATABASE_URL:
+        "postgresql://user:password@db.prisma.io:5432/postgres?schema=tablehouse_demo&sslmode=require",
+      DEMO_DATABASE_NAME: "postgres",
+      DEMO_DATABASE_SCHEMA: "tablehouse_demo",
+    };
+
+    expect(() =>
+      assertDemoDatabase({
+        ...base,
+        DATABASE_URL_POOLED:
+          "postgresql://user:password@pooler.prisma.io:5432/postgres?schema=tablehouse_demo&sslmode=require",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertDemoDatabase({
+        ...base,
+        DATABASE_URL_POOLED:
+          "postgresql://user:password@pooler.prisma.io:5432/postgres?sslmode=require",
+      }),
+    ).toThrow(/DATABASE_URL_POOLED does not use the configured demo schema/);
+  });
+
+  it("keeps the schema guard optional for a dedicated demo database", () => {
+    expect(() =>
+      assertDemoDatabase({
+        DATABASE_URL: demoUrl,
+        DEMO_DATABASE_NAME: "tablehouse_demo",
+      }),
+    ).not.toThrow();
   });
 
   it("uses PREVIEW_DATABASE_URL in a Vercel Preview deployment", () => {

@@ -68,7 +68,8 @@ Cookie сессии содержит только `staffUserId`; роль и а�
 нельзя.
 
 - Demo Mode работает только при `DEMO_MODE_ENABLED=true` и совпадении имени
-  базы в `DATABASE_URL` с `DEMO_DATABASE_NAME`. Любая ошибка конфигурации
+  базы в direct URL с `DEMO_DATABASE_NAME`. Если задан `DEMO_DATABASE_SCHEMA`,
+  этот же schema обязан быть в direct и pooled URL. Любая ошибка конфигурации
   закрывает демо-доступ: вход возвращает `AUTH_INVALID_CREDENTIALS`, а
   существующая сессия — `401`.
 - `withAdminApiAuth` по умолчанию блокирует демо-аккаунту все изменяющие

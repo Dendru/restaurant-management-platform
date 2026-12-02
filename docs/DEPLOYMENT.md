@@ -22,10 +22,14 @@ CI использует только одноразовые учётные да�
 `TH-DEMO-*`, чтобы их даты оставались актуальными.
 
 - **Локально** demo-данные включены по умолчанию: ресторан `Tablehouse Demo`,
-  3 зоны, 18 столов, 12 гостей и 24 брони на ±12 дней вокруг сегодняшней даты.
-- **Первый сотрудник** создаётся как `OWNER`. Задайте `SEED_STAFF_PASSWORD`
-  (16–128 символов) перед первым запуском; email по умолчанию
-  `manager@tablehouse.test`, для production задайте `SEED_STAFF_EMAIL`.
+  3 зоны, 18 столов, 12 гостей и 27 броней (24 на ±12 дней и 3 на сегодня).
+- **Первый сотрудник** создаётся как `OWNER` только при обычном seed. Задайте
+  `SEED_STAFF_PASSWORD` (16–128 символов) перед первым запуском; email по
+  умолчанию `manager@tablehouse.test`, для production задайте
+  `SEED_STAFF_EMAIL`.
+- **Demo Mode** (`DEMO_MODE_ENABLED=true`) создаёт единственного
+  демонстрационного `MANAGER` с `isDemo=true` и никогда не создаёт `OWNER`.
+  Для него нужен `DEMO_STAFF_PASSWORD`, а не `SEED_STAFF_PASSWORD`.
 - **Production**: при `NODE_ENV=production` demo-данные по умолчанию выключены.
   Чтобы создать рабочий ресторан и владельца, выполните seed с
   `SEED_DEMO_DATA=false`, `SEED_STAFF_EMAIL` и `SEED_STAFF_PASSWORD`. Для
@@ -39,61 +43,105 @@ CI использует только одноразовые учётные да�
 
 ## Demo-развёртывание
 
-Публичное демо — отдельная база `tablehouse_demo` и отдельный процесс
-приложения. Не включайте Demo Mode на рабочей базе: seed и reset откажутся
-работать при несовпадении имени, но лучшая защита — физически разные базы.
+Публичное демо — отдельный Vercel-проект. Третья база не обязательна:
+безопасно использовать существующую Preview-базу (`tablehouse-preview-db`) с
+отдельной schema `tablehouse_demo`. Prisma Postgres называет каждую базу
+`postgres`, поэтому schema — реальный разделитель. Отдельная третья база нужна
+только если провайдер запрещает дополнительные schema.
 
-1. Создайте базу и примените миграции:
+### Рекомендованный вариант: Preview-база + schema
 
-   ```bash
-   createdb tablehouse_demo
-   DATABASE_URL=postgresql://.../tablehouse_demo npm run db:deploy
+1. Создайте schema один раз через SQL Editor Prisma Console или `psql` с direct
+   URL Preview-базы:
+
+   ```sql
+   CREATE SCHEMA IF NOT EXISTS tablehouse_demo;
    ```
 
-2. Задайте окружение демо-процесса:
+2. Создайте отдельный Vercel-проект `tablehouse-demo`, подключите репозиторий и
+   задайте переменные окружения для **Production**:
 
    ```text
-   DATABASE_URL=postgresql://.../tablehouse_demo
+   DATABASE_URL=postgres://...:5432/postgres?schema=tablehouse_demo&sslmode=require
+   DATABASE_URL_POOLED=postgres://...pooler...:5432/postgres?schema=tablehouse_demo&sslmode=require
    DEMO_MODE_ENABLED=true
-   DEMO_DATABASE_NAME=tablehouse_demo
+   DEMO_DATABASE_NAME=postgres
+   DEMO_DATABASE_SCHEMA=tablehouse_demo
    DEMO_STAFF_EMAIL=demo@tablehouse.test
-   DEMO_STAFF_PASSWORD=<16-128 символов>
+   DEMO_STAFF_PASSWORD=<16–128 символов>
+   SESSION_SECRET=<уникальный, не менее 32 символов>
    SEED_DEMO_HOLD_MINUTES=1440
+   PENDING_HOLD_MINUTES=120
+   TRUSTED_PROXY_HOPS=<после проверки X-Forwarded-For>
    ```
 
-   `DATABASE_URL` должен указывать именно на `tablehouse_demo`; иначе вход в
-   демо, seed и reset будут закрыты.
+   - Оба URL обязаны содержать `?schema=tablehouse_demo`. Приложение проверяет
+     и direct, и pooled URL, и не стартует при расхождении.
+   - Не задавайте `PREVIEW_DATABASE_URL`/`PREVIEW_DATABASE_URL_POOLED` в этом
+     проекте: Demo должен разворачиваться как Production
+     (`VERCEL_ENV=production`). Preview-деплой этого проекта без Preview-URL
+     завершится ошибкой конфигурации — это ожидаемое fail-closed поведение.
+   - `SESSION_SECRET` уникален для Demo; не копируйте Production или Preview.
+   - `DEMO_STAFF_PASSWORD` не коммитьте и не публикуйте в репозитории;
+     передайте пароль вне репозитория.
 
-3. Наполните базу:
+3. Примените миграции и seed вручную с direct URL (никогда из Build Command):
+
+   **Bash:**
 
    ```bash
+   export DATABASE_URL="postgres://...:5432/postgres?schema=tablehouse_demo&sslmode=require"
+   npm ci
+   npm run db:generate
+   npm run db:deploy
+
+   DEMO_MODE_ENABLED=true \
+   DEMO_DATABASE_NAME=postgres \
+   DEMO_DATABASE_SCHEMA=tablehouse_demo \
+   DEMO_STAFF_PASSWORD="<16–128 символов>" \
+   npm run db:seed
+   ```
+
+   **Windows PowerShell:**
+
+   ```powershell
+   $env:DATABASE_URL = "postgres://...:5432/postgres?schema=tablehouse_demo&sslmode=require"
+   npm ci
+   npm run db:generate
+   npm run db:deploy
+   $env:DEMO_MODE_ENABLED = "true"
+   $env:DEMO_DATABASE_NAME = "postgres"
+   $env:DEMO_DATABASE_SCHEMA = "tablehouse_demo"
+   $env:DEMO_STAFF_PASSWORD = "<16–128 символов>"
    npm run db:seed
    ```
 
    Seed создаст только демо-`MANAGER` и синтетические данные. `OWNER` в
    демо-базе не создаётся.
 
-4. Проверьте reset без изменений и настройте ежедневный запуск:
+4. Проверьте reset без изменений и включите восстановление:
 
    ```bash
-   npm run demo:reset -- --dry-run
+   npm run demo:reset:dry
    npm run demo:reset
    ```
 
-   Пример cron для 03:00 Europe/Moscow:
-
-   ```cron
-   0 3 * * * cd /srv/tablehouse-demo && /usr/bin/npm run demo:reset >> /var/log/tablehouse-demo-reset.log 2>&1
-   ```
-
+   Для Vercel используйте `.github/workflows/demo-reset.yml` (GitHub
+   Environment `demo`). Секреты и расписание описаны в [DEMO.md](./DEMO.md).
    Reset удаляет все брони, гостей, столы, зоны и демо-аккаунт, затем запускает
-   seed заново. Команда откажется работать, если в базе есть обычные
-   сотрудники, поэтому случайно очистить рабочую базу нельзя.
+   seed. При наличии обычных сотрудников он откажется работать.
 
 5. После развёртывания проверьте прямые API-запросы: чтение броней — `200`,
    изменение брони — `403 DEMO_READ_ONLY`, настройки и сотрудники — `403
-   DEMO_READ_ONLY`. Публичные учётные данные добавьте в README только после
-   успешной проверки.
+   DEMO_READ_ONLY`. Пароль демо-аккаунта не коммитьте и не публикуйте в
+   репозитории; передайте доступ вне репозитория.
+
+### Если нужна отдельная база
+
+Если провайдер запрещает дополнительные schema, создайте отдельную Prisma
+Postgres базу только для Demo и задайте `DEMO_DATABASE_NAME=postgres` без
+`DEMO_DATABASE_SCHEMA`. Это единственная ситуация, в которой оправдана третья
+база: иначе изоляция недостижима. Порядок миграций и seed тот же.
 
 Подробности и матрица прав — в [DEMO.md](./DEMO.md).
 
@@ -244,9 +292,11 @@ preview-деплой будет читать и писать production-данн
 быть только `PREVIEW_DATABASE_URL` и `PREVIEW_DATABASE_URL_POOLED`; не
 добавляйте туда production-переменные `DATABASE_URL`/`DATABASE_URL_POOLED`.
 Branch-specific значения тоже должны указывать на preview-базу. Для Demo Mode
-нужен отдельный Vercel-проект и отдельная база: имя `postgres` в Prisma
-Postgres не различает инсталляции, поэтому `DEMO_DATABASE_NAME` не может
-служить такой защитой. Подробнее — в [DEMO.md](./DEMO.md).
+нужен отдельный Vercel-проект: имя `postgres` в Prisma Postgres не различает
+инсталляции, поэтому одного `DEMO_DATABASE_NAME` недостаточно. Используйте
+отдельную schema в Preview-базе (`DEMO_DATABASE_SCHEMA=tablehouse_demo`) или
+отдельную демо-базу. Подробнее — в [DEMO.md](./DEMO.md) и разделе
+«Demo-развёртывание» выше.
 
 **Обязательные переменные.** Задайте отдельный уникальный `SESSION_SECRET`
 (≥32 символа) для Production и Preview. `TRUSTED_PROXY_HOPS` задайте только

@@ -91,7 +91,7 @@ export default function Home({ restaurant }: HomeProps) {
                     Гости
                   </dt>
                   <dd className="mt-2 font-serif text-xl text-foreground">
-                    1–12 человек
+                    1–{restaurant.maxPartySize} человек
                   </dd>
                 </div>
               </dl>

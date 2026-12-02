@@ -48,8 +48,8 @@ states and save/undo.
 - Automatic table assignment based on capacity.
 - Overlap protection inside a `Serializable` transaction with retries on
   serialization and deadlock errors.
-- `PENDING` request with a 10-minute hold that stops blocking the table once it
-  expires.
+- `PENDING` request with a hold that stops blocking the table once it expires
+  (`PENDING_HOLD_MINUTES`, default 10 minutes).
 - Status transitions and table reassignment from the admin panel.
 
 **Admin panel**
@@ -72,13 +72,15 @@ states and save/undo.
   access to reservations, floor plan and analytics.
 - Settings and staff management are denied entirely; forbidden operations
   return `403 DEMO_READ_ONLY`.
-- Separate demo database, fail-closed environment checks, canonical seed and a
-  safe `npm run demo:reset` command for daily restoration.
+- Separate demo database or a dedicated schema inside the existing Preview
+  database, fail-closed environment checks, canonical seed and a safe
+  `npm run demo:reset` command for daily restoration.
 
 **Operations**
 
 - `GET /api/health` with PostgreSQL status for liveness and readiness probes.
-- Idempotent seed that creates a demo restaurant and the first `OWNER`.
+- Idempotent seed that creates a demo restaurant and, outside Demo Mode, the
+  first `OWNER`.
 - CI pipeline (typecheck, lint, tests, build) against PostgreSQL 14.
 
 ## Tech stack
@@ -88,7 +90,7 @@ states and save/undo.
 | Framework         | Next.js 16.4.6 (Pages Router)                           |
 | UI                | React 19.3, Tailwind CSS 4.3                            |
 | Language          | TypeScript 5.9 (`strict`)                               |
-| Data              | PostgreSQL 14, Prisma 7.10 with `@prisma/adapter-pg`    |
+| Data              | PostgreSQL 14+ (PostgreSQL 17 on Prisma Postgres), Prisma 7.10 with `@prisma/adapter-pg` |
 | Server state      | TanStack Query 5.105, Axios 1.21                        |
 | Forms             | React Hook Form 7.91, Zod 4.6                           |
 | Auth              | `iron-session` (encrypted httpOnly cookie), `bcryptjs`  |
@@ -189,14 +191,16 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git.
 | `SESSION_SECRET`                | yes       | Session cookie encryption key, at least 32 characters. The placeholder from `.env.example` is rejected in production. |
 | `TEST_DATABASE_URL`             | for tests | Separate `tablehouse_test` database; without it integration tests are skipped.                                  |
 | `SEED_STAFF_EMAIL`              | no        | Email of the first staff member; defaults to `manager@tablehouse.test`, set a real one for production.          |
-| `SEED_STAFF_PASSWORD`           | for seed  | Password of the created `OWNER` (16–128 characters). Never stored in the repository.                            |
+| `SEED_STAFF_PASSWORD`           | for seed  | Password of the created `OWNER` when seeding a normal database (16–128 characters). Not needed in Demo Mode, which creates only a demo `MANAGER`. Never stored in the repository. |
 | `SEED_RESTAURANT_NAME`          | no        | Name of the restaurant created by the seed.                                                                     |
 | `SEED_DEMO_DATA`                | no        | `true`/`false`: demo zones, tables, customers and reservations. Defaults to `true` outside production.          |
 | `SEED_ALLOW_DEMO_IN_PRODUCTION` | no        | Extra safety switch that allows the demo seed when `NODE_ENV=production`.                                       |
 | `SEED_BASE_DATE`                | no        | `YYYY-MM-DD` date used as the base for generated demo data.                                                     |
 | `SEED_DEMO_HOLD_MINUTES`        | no        | Lifetime of seeded `PENDING` demo bookings in minutes; defaults to `10`. Use `1440` for the public demo.        |
+| `PENDING_HOLD_MINUTES`          | no        | Lifetime of `PENDING` bookings created by the public form; defaults to `10`. Raise it for a read-only demo (`120`). |
 | `DEMO_MODE_ENABLED`             | no        | `true` enables the public read-only demo account. Disabled by default.                                          |
 | `DEMO_DATABASE_NAME`            | for demo  | Demo database name; must exactly match the database in `DATABASE_URL` (the direct URL).                        |
+| `DEMO_DATABASE_SCHEMA`          | no        | Optional schema guard for a demo isolated in its own schema (for example `tablehouse_demo` in the Preview database). When set, both the direct and pooled URLs must select exactly that schema. |
 | `DEMO_STAFF_EMAIL`              | no        | Demo account email; defaults to `demo@tablehouse.test`.                                                          |
 | `DEMO_STAFF_PASSWORD`           | for demo  | Password of the demo `MANAGER` (16–128 characters); required by the demo seed and reset.                        |
 | `TRUSTED_PROXY_HOPS`            | no        | Number of trusted reverse proxies in front of the app; defaults to `0`.                                          |
@@ -222,8 +226,9 @@ and format requirements — values and secrets never reach the logs.
 | `npm run db:generate`  | Generate Prisma Client into `src/generated/prisma`.       |
 | `npm run db:migrate`   | Apply migrations in development and create new ones.      |
 | `npm run db:deploy`    | Apply existing migrations in production.                  |
-| `npm run db:seed`      | Idempotent seed: demo data and the first `OWNER`.         |
-| `npm run demo:reset`   | Restore the demo database; `-- --dry-run` only prints the plan. |
+| `npm run db:seed`      | Idempotent seed: demo data and, outside Demo Mode, the first `OWNER`. |
+| `npm run demo:reset`   | Restore the demo database.                               |
+| `npm run demo:reset:dry` | Print the demo reset plan without deleting or seeding. |
 | `npm run db:test:deploy` | Apply migrations to `tablehouse_test`.                  |
 | `npm run db:test:status` | Show migration status of `tablehouse_test`.             |
 
@@ -241,8 +246,10 @@ The running application uses the pooled URL; Prisma CLI, migrations, the seed
 and the demo reset use the direct URL of the same environment. `npm run build`
 runs `prisma generate && next build` and never connects to the database, applies
 migrations or seeds data. Run those steps manually with the direct URL, keep a
-separate database in the Preview scope, and use a separate project and database
-for Demo Mode. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+separate database in the Preview scope, and use a separate project for Demo
+Mode — either a dedicated demo database or the Preview database with a dedicated
+`schema` (for example `tablehouse_demo`). See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Testing
 

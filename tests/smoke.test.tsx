@@ -14,6 +14,7 @@ describe("stage 0 smoke", () => {
             openTime: "10:00",
             closeTime: "23:00",
             timezone: "Europe/Moscow",
+            maxPartySize: 12,
           }}
         />
       </QueryClientProvider>,

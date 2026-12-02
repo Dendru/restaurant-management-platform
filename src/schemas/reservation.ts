@@ -3,7 +3,7 @@ import { normalizePhoneNumber } from "@/lib/phone";
 
 const dateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD")
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Укажите корректную дату")
   .refine((value) => {
     const [year, month, day] = value.split("-").map(Number);
     const date = new Date(Date.UTC(year, month - 1, day));
@@ -19,10 +19,18 @@ const timeSchema = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Время должно быть в формате HH:mm");
 
+/**
+ * The public form and the availability endpoint must agree on the party-size
+ * ceiling. A hard upper bound also stops a crafted request from making the
+ * server scan every table with an absurd guest count.
+ */
+export const MAX_PARTY_SIZE = 12;
+
 const guestCountSchema = z
   .number()
   .int()
-  .positive("Количество гостей должно быть положительным целым числом");
+  .positive("Количество гостей должно быть положительным целым числом")
+  .max(MAX_PARTY_SIZE, `Забронировать можно не более ${MAX_PARTY_SIZE} гостей`);
 
 export const customerSchema = z
   .object({

@@ -11,7 +11,7 @@ const sans = Inter({
 });
 
 const serif = Playfair_Display({
-  subsets: ["latin"],
+  subsets: ["latin", "cyrillic"],
   variable: "--font-playfair",
 });
 

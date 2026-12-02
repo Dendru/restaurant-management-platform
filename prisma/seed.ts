@@ -135,7 +135,10 @@ const zoneDefinitions = [
 
 const tableDefinitions = Array.from({ length: 18 }, (_, index) => {
   const zone = zoneDefinitions[Math.floor(index / 6)];
-  const capacities = [2, 2, 2, 4, 4, 6];
+  // Per zone: two 2-seat tables, two 4-seat tables, one 6-seat and one
+  // 12-seat table. The 12-seat table keeps the public form's full 1–12 party
+  // range bookable in the demo instead of offering sizes the floor cannot seat.
+  const capacities = [2, 2, 4, 4, 6, 12];
 
   return {
     id: stableId(100 + index),
@@ -193,6 +196,39 @@ const daysFromToday = [
   -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9,
   10, 11, 12,
 ];
+
+/**
+ * A few bookings for the current day. The admin dashboard opens on "today", so
+ * a demo database without them would show an empty overview even though the
+ * history and the coming two weeks are full of reservations. Times are UTC and
+ * map to 12:00, 17:00 and 20:00 in the seeded Europe/Moscow restaurant.
+ */
+const todayReservations = [
+  {
+    tableIndex: 0,
+    customerIndex: 0,
+    guestCount: 2,
+    hour: 9,
+    status: "CONFIRMED",
+    comment: null,
+  },
+  {
+    tableIndex: 3,
+    customerIndex: 1,
+    guestCount: 4,
+    hour: 14,
+    status: "CONFIRMED",
+    comment: "Столик у окна",
+  },
+  {
+    tableIndex: 6,
+    customerIndex: 2,
+    guestCount: 2,
+    hour: 17,
+    status: "PENDING",
+    comment: null,
+  },
+] as const;
 
 async function seedRestaurant(): Promise<void> {
   const canonical = {
@@ -275,7 +311,9 @@ async function seedDemoCatalog(): Promise<void> {
     await prisma.table.upsert({
       where: { id: table.id },
       create: table,
-      update: {},
+      // Capacity is canonical demo data; the floor layout (position/shape) is
+      // left untouched so a demo visitor's edits survive a reseed.
+      update: { capacity: table.capacity },
     });
   }
 }
@@ -354,6 +392,44 @@ async function seedDemoReservations(): Promise<void> {
       // Demo rows are refreshed on every seed run so dates stay relative to
       // today and PENDING holds can be demonstrated again. Only rows with the
       // reserved TH-DEMO-* codes are touched; real bookings are never updated.
+      create: reservation,
+      update: {
+        startsAt: reservation.startsAt,
+        endsAt: reservation.endsAt,
+        guestCount: reservation.guestCount,
+        status: reservation.status,
+        holdExpiresAt: reservation.holdExpiresAt,
+        comment: reservation.comment,
+        tableId: reservation.tableId,
+        customerId: reservation.customerId,
+      },
+    });
+  }
+
+  // Keep the default dashboard date useful. These rows are separate from the
+  // day-offset series so the historical/future distribution stays stable.
+  for (const [index, today] of todayReservations.entries()) {
+    const table = tableDefinitions[today.tableIndex];
+    const startsAt = new Date(startOfToday);
+    startsAt.setUTCHours(today.hour, 0, 0, 0);
+
+    const reservation = {
+      id: stableId(500 + index),
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 120 * 60 * 1000),
+      guestCount: today.guestCount,
+      status: today.status,
+      holdExpiresAt:
+        today.status === "PENDING" ? demoPendingHoldExpiresAt : null,
+      comment: today.comment,
+      confirmationCode: `TH-DEMO-T${String(index + 1).padStart(2, "0")}`,
+      restaurantId,
+      tableId: table.id,
+      customerId: customerIds[today.customerIndex],
+    };
+
+    await prisma.reservation.upsert({
+      where: { confirmationCode: reservation.confirmationCode },
       create: reservation,
       update: {
         startsAt: reservation.startsAt,

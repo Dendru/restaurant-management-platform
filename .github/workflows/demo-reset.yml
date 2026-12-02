@@ -1,0 +1,82 @@
+name: Demo reset
+
+# Restores the public demo database to its canonical seed.
+#
+# Manual runs are always allowed. Scheduled runs are disabled until the
+# repository variable DEMO_RESET_ENABLED is set to "true", so copying this
+# workflow into a fork cannot start deleting data on its own.
+on:
+  workflow_dispatch:
+  schedule:
+    # 03:00 Europe/Moscow. GitHub cron is UTC and does not follow DST; Moscow
+    # has been UTC+3 since 2014, so 00:00 UTC is stable.
+    - cron: "0 0 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: Restore demo database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' || vars.DEMO_RESET_ENABLED == 'true'
+    environment: demo
+
+    env:
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      DATABASE_URL_POOLED: ${{ secrets.DEMO_DATABASE_POOLED_URL }}
+      DEMO_MODE_ENABLED: "true"
+      DEMO_DATABASE_NAME: ${{ secrets.DEMO_DATABASE_NAME }}
+      DEMO_DATABASE_SCHEMA: ${{ secrets.DEMO_DATABASE_SCHEMA }}
+      DEMO_STAFF_EMAIL: ${{ vars.DEMO_STAFF_EMAIL || 'demo@tablehouse.test' }}
+      DEMO_STAFF_PASSWORD: ${{ secrets.DEMO_STAFF_PASSWORD }}
+      SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      SEED_DEMO_HOLD_MINUTES: "1440"
+      PENDING_HOLD_MINUTES: "120"
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # src/generated/prisma is gitignored, so the client must be generated
+      # before the reset script can read the database.
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      # Prisma Postgres names every database "postgres", so the database name
+      # alone cannot prove that the reset is isolated from the Preview data in
+      # `public`. Refuse to continue when the demo shares the database and no
+      # schema is configured, instead of silently resetting `public`.
+      - name: Verify demo target isolation
+        run: |
+          if [ "$DEMO_DATABASE_NAME" = "postgres" ] && [ -z "$DEMO_DATABASE_SCHEMA" ]; then
+            echo "::error::DEMO_DATABASE_SCHEMA must be set when DEMO_DATABASE_NAME is postgres."
+            exit 1
+          fi
+          if [ -n "$DEMO_DATABASE_SCHEMA" ]; then
+            echo "Demo target isolation check passed: schema guard is enabled."
+          else
+            echo "Demo target isolation check passed: dedicated database without a schema guard."
+          fi
+
+      - name: Show the reset plan
+        run: npm run demo:reset:dry
+
+      # The reset guard re-checks the database/schema and refuses to clear a
+      # database that contains non-demo staff.
+      - name: Reset and reseed the demo database
+        run: npm run demo:reset

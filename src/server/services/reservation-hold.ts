@@ -8,10 +8,38 @@ import {
  * How long an unconfirmed (PENDING) booking keeps its table reserved.
  * After this window the hold stops blocking availability and the booking is
  * lazily moved to CANCELLED by the next request that touches the same scope.
+ *
+ * The default is intentionally short for a real restaurant. Public demos that
+ * cannot confirm bookings should raise it with `PENDING_HOLD_MINUTES` so a
+ * guest request does not disappear a few minutes after it was created.
  */
 export const PENDING_HOLD_MINUTES = 10;
+export const DEFAULT_PENDING_HOLD_MINUTES = PENDING_HOLD_MINUTES;
+export const MAX_PENDING_HOLD_MINUTES = 10_080;
 
-const PENDING_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
+type HoldEnvSource = Record<string, string | undefined>;
+
+export function getPendingHoldMinutes(
+  source: HoldEnvSource = process.env,
+): number {
+  const raw = source.PENDING_HOLD_MINUTES?.trim();
+
+  if (!raw) return DEFAULT_PENDING_HOLD_MINUTES;
+
+  const minutes = Number(raw);
+
+  if (
+    !Number.isInteger(minutes) ||
+    minutes < 1 ||
+    minutes > MAX_PENDING_HOLD_MINUTES
+  ) {
+    throw new Error(
+      `PENDING_HOLD_MINUTES must be an integer between 1 and ${MAX_PENDING_HOLD_MINUTES}.`,
+    );
+  }
+
+  return minutes;
+}
 
 export interface HoldAwareReservation {
   status: ReservationStatus;
@@ -20,8 +48,11 @@ export interface HoldAwareReservation {
 
 export type ReservationHoldDatabase = Pick<PrismaClient, "reservation">;
 
-export function getPendingHoldExpiry(now: Date): Date {
-  return new Date(now.getTime() + PENDING_HOLD_MS);
+export function getPendingHoldExpiry(
+  now: Date,
+  minutes = getPendingHoldMinutes(),
+): Date {
+  return new Date(now.getTime() + minutes * 60 * 1000);
 }
 
 /**

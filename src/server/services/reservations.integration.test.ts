@@ -72,6 +72,12 @@ const cleanupPhones = [
 ];
 
 async function removeFixture() {
+  // This function runs from beforeAll/afterAll. Some Vitest versions still
+  // execute hooks for a skipped suite, so without this guard a run without
+  // TEST_DATABASE_URL would delete fixtures from the development database that
+  // the default Prisma client points at.
+  if (!prisma) return;
+
   await prisma.reservation.deleteMany({
     where: {
       restaurantId: { in: [fixtureRestaurantId, foreignRestaurantId] },
@@ -95,6 +101,17 @@ async function removeFixture() {
 
 integrationDescribe("reservation concurrency integration", () => {
   beforeAll(async () => {
+    if (!testDatabaseUrl) return;
+
+    // vitest.config.mts points DATABASE_URL at TEST_DATABASE_URL for this run.
+    // Refuse anything else so a misconfigured invocation can never create or
+    // delete fixtures in the development or production database.
+    if (process.env.DATABASE_URL !== testDatabaseUrl) {
+      throw new Error(
+        "Refusing to run integration tests: DATABASE_URL must equal TEST_DATABASE_URL.",
+      );
+    }
+
     const [
       prismaModule,
       reservationService,
@@ -160,7 +177,7 @@ integrationDescribe("reservation concurrency integration", () => {
   });
 
   afterAll(async () => {
-    if (!prisma) {
+    if (!testDatabaseUrl || !prisma) {
       return;
     }
 

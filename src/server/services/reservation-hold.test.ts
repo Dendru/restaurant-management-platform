@@ -1,10 +1,13 @@
 import { ReservationStatus } from "@/generated/prisma/client";
 import {
   blockingReservationFilter,
+  DEFAULT_PENDING_HOLD_MINUTES,
   expireStalePendingReservations,
   getPendingHoldExpiry,
+  getPendingHoldMinutes,
   isBlockingReservation,
   isPendingHoldActive,
+  MAX_PENDING_HOLD_MINUTES,
   PENDING_HOLD_MINUTES,
 } from "@/server/services/reservation-hold";
 import { describe, expect, it, vi } from "vitest";
@@ -19,6 +22,25 @@ describe("reservation hold", () => {
       ).toISOString(),
     );
     expect(PENDING_HOLD_MINUTES).toBe(10);
+    expect(DEFAULT_PENDING_HOLD_MINUTES).toBe(10);
+  });
+
+  it("reads a longer hold from the environment for demo deployments", () => {
+    expect(getPendingHoldMinutes({})).toBe(10);
+    expect(getPendingHoldMinutes({ PENDING_HOLD_MINUTES: "120" })).toBe(120);
+    expect(
+      getPendingHoldExpiry(now, getPendingHoldMinutes({
+        PENDING_HOLD_MINUTES: "120",
+      })).toISOString(),
+    ).toBe("2026-11-13T14:00:00.000Z");
+
+    for (const invalid of ["0", "-5", "1.5", "abc", String(10_081)]) {
+      expect(() =>
+        getPendingHoldMinutes({ PENDING_HOLD_MINUTES: invalid }),
+      ).toThrow(/PENDING_HOLD_MINUTES/);
+    }
+
+    expect(MAX_PENDING_HOLD_MINUTES).toBe(10_080);
   });
 
   it("treats the expiry instant itself as expired", () => {

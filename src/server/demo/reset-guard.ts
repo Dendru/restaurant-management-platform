@@ -126,7 +126,7 @@ export function evaluateDemoResetSafety(
 }
 
 /**
- * Human-readable plan for `npm run demo:reset -- --dry-run`. It never contains
+ * Human-readable plan for `npm run demo:reset:dry`. It never contains
  * connection strings or passwords.
  */
 export function describeDemoResetPlan(plan: DemoResetPlan): string[] {

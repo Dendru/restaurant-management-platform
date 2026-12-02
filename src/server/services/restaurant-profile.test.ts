@@ -8,22 +8,28 @@ describe("getPublicRestaurantProfile", () => {
     vi.clearAllMocks();
   });
 
-  it("returns only public fields from the active restaurant", async () => {
-    const profile = {
-      name: "Tablehouse Demo",
-      openTime: "10:00",
-      closeTime: "23:00",
-      timezone: "Europe/Moscow",
-    };
+  it("returns public fields plus the largest active table capacity", async () => {
     const database = {
-      restaurant: { findFirst: vi.fn().mockResolvedValue(profile) },
+      restaurant: {
+        findFirst: vi.fn().mockResolvedValue({
+          name: "Tablehouse Demo",
+          openTime: "10:00",
+          closeTime: "23:00",
+          timezone: "Europe/Moscow",
+          tables: [{ capacity: 2 }, { capacity: 12 }, { capacity: 4 }],
+        }),
+      },
     } as unknown as NonNullable<
       Parameters<typeof getPublicRestaurantProfile>[0]
     >;
 
-    await expect(getPublicRestaurantProfile(database)).resolves.toEqual(
-      profile,
-    );
+    await expect(getPublicRestaurantProfile(database)).resolves.toEqual({
+      name: "Tablehouse Demo",
+      openTime: "10:00",
+      closeTime: "23:00",
+      timezone: "Europe/Moscow",
+      maxPartySize: 12,
+    });
     expect(database.restaurant.findFirst).toHaveBeenCalledWith({
       where: { isActive: true },
       orderBy: { createdAt: "asc" },
@@ -32,7 +38,31 @@ describe("getPublicRestaurantProfile", () => {
         openTime: true,
         closeTime: true,
         timezone: true,
+        tables: {
+          where: { isActive: true, zone: { isActive: true } },
+          select: { capacity: true },
+        },
       },
+    });
+  });
+
+  it("never advertises more than the schema allows", async () => {
+    const database = {
+      restaurant: {
+        findFirst: vi.fn().mockResolvedValue({
+          name: "Big",
+          openTime: "10:00",
+          closeTime: "23:00",
+          timezone: "UTC",
+          tables: [{ capacity: 40 }],
+        }),
+      },
+    } as unknown as NonNullable<
+      Parameters<typeof getPublicRestaurantProfile>[0]
+    >;
+
+    await expect(getPublicRestaurantProfile(database)).resolves.toMatchObject({
+      maxPartySize: 12,
     });
   });
 

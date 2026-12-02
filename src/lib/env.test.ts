@@ -21,6 +21,22 @@ describe("environment configuration", () => {
     ).toEqual([]);
   });
 
+  it("validates the pending hold setting", () => {
+    const base = { DATABASE_URL: databaseUrl, SESSION_SECRET: sessionSecret };
+
+    expect(
+      collectEnvIssues({ ...base, PENDING_HOLD_MINUTES: "120" }),
+    ).toEqual([]);
+
+    for (const invalid of ["0", "1.5", "abc", "10081"]) {
+      expect(
+        collectEnvIssues({ ...base, PENDING_HOLD_MINUTES: invalid }),
+      ).toEqual([
+        "PENDING_HOLD_MINUTES must be an integer between 1 and 10080.",
+      ]);
+    }
+  });
+
   it("reports missing variables by name without any values", () => {
     const issues = collectEnvIssues({});
 
@@ -137,6 +153,67 @@ describe("environment configuration", () => {
         DEMO_DATABASE_NAME: "TABLEHOUSE",
       }),
     ).toEqual([]);
+  });
+
+  it("requires a matching demo schema when DEMO_DATABASE_SCHEMA is set", () => {
+    const base = {
+      SESSION_SECRET: sessionSecret,
+      DEMO_MODE_ENABLED: "true",
+      DEMO_DATABASE_NAME: "tablehouse",
+      DEMO_DATABASE_SCHEMA: "tablehouse_demo",
+    };
+
+    expect(
+      collectEnvIssues({
+        ...base,
+        DATABASE_URL: `${databaseUrl}?schema=tablehouse_demo`,
+      }),
+    ).toEqual([]);
+
+    expect(
+      collectEnvIssues({
+        ...base,
+        DATABASE_URL: `${databaseUrl}?schema=public`,
+      }),
+    ).toEqual([
+      "DEMO_DATABASE_SCHEMA must match the schema in DATABASE_URL when demo mode is enabled.",
+    ]);
+
+    // No schema parameter means PostgreSQL's default `public` schema.
+    expect(
+      collectEnvIssues({
+        ...base,
+        DATABASE_URL: databaseUrl,
+      }),
+    ).toEqual([
+      "DEMO_DATABASE_SCHEMA must match the schema in DATABASE_URL when demo mode is enabled.",
+    ]);
+  });
+
+  it("checks the pooled URL schema when the application uses it", () => {
+    const base = {
+      SESSION_SECRET: sessionSecret,
+      DEMO_MODE_ENABLED: "true",
+      DEMO_DATABASE_NAME: "tablehouse",
+      DEMO_DATABASE_SCHEMA: "tablehouse_demo",
+      DATABASE_URL: `${databaseUrl}?schema=tablehouse_demo`,
+    };
+
+    expect(
+      collectEnvIssues({
+        ...base,
+        DATABASE_URL_POOLED: `${databaseUrl}?schema=tablehouse_demo`,
+      }),
+    ).toEqual([]);
+
+    expect(
+      collectEnvIssues({
+        ...base,
+        DATABASE_URL_POOLED: `${databaseUrl}?schema=public`,
+      }),
+    ).toEqual([
+      "DEMO_DATABASE_SCHEMA must match the schema in DATABASE_URL_POOLED when demo mode is enabled.",
+    ]);
   });
 
   it("rejects malformed demo switches and demo credentials", () => {

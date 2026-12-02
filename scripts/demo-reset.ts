@@ -2,8 +2,14 @@
  * Restores the public demo database to its canonical state.
  *
  * Usage:
- *   npm run demo:reset -- --dry-run
+ *   npm run demo:reset:dry
  *   npm run demo:reset
+ *
+ * `npm run <script> -- --dry-run` is not reliable: npm 10 consumes its own
+ * `--dry-run` flag even after `--`, so the script would never see it and would
+ * perform a real reset. The dedicated `demo:reset:dry` script passes the flag
+ * directly. Direct `tsx scripts/demo-reset.ts --dry-run` also works, and the
+ * `npm_config_dry_run` fallback below keeps the old command safe.
  *
  * The command refuses to run unless Demo Mode is enabled and the direct
  * database URL (DATABASE_URL, or PREVIEW_DATABASE_URL in a Vercel Preview)
@@ -21,23 +27,29 @@ import { createDirectPrismaClient } from "../src/lib/create-prisma-client";
 import {
   assertDemoModeReady,
   getDemoDatabaseName,
+  getDemoDatabaseSchema,
   getDemoStaffEmail,
 } from "../src/server/auth/demo";
 import {
   describeDemoResetPlan,
   evaluateDemoResetSafety,
 } from "../src/server/demo/reset-guard";
+import { isDemoResetDryRun } from "../src/server/demo/reset-args";
 
 const args = new Set(process.argv.slice(2));
-const dryRun = args.has("--dry-run");
 const help = args.has("--help") || args.has("-h");
+// npm 10 parses a known flag such as `--dry-run` itself even after `--` and
+// exports it to the script as npm_config_dry_run. The helper honours both.
+const dryRun = isDemoResetDryRun([...args]);
 
 function printHelp(): void {
   console.info(
     [
-      "Usage: npm run demo:reset -- [--dry-run]",
+      "Usage:",
+      "  npm run demo:reset:dry   Print what would be cleared and exit.",
+      "  npm run demo:reset       Clear and restore the demo data.",
       "",
-      "  --dry-run   Print what would be cleared and exit without changes.",
+      "  --dry-run   Same as demo:reset:dry when passed directly to tsx.",
       "  --help      Show this message.",
       "",
       "The reset only runs when DEMO_MODE_ENABLED=true and the direct database",
@@ -104,7 +116,12 @@ async function main(): Promise<void> {
       getDemoStaffEmail(),
     );
 
-    console.info(`Demo database: ${getDemoDatabaseName()}`);
+    const demoSchema = getDemoDatabaseSchema();
+    console.info(
+      demoSchema
+        ? `Demo database: ${getDemoDatabaseName()} (schema: ${demoSchema})`
+        : `Demo database: ${getDemoDatabaseName()}`,
+    );
     for (const line of describeDemoResetPlan(plan)) {
       console.info(line);
     }

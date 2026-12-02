@@ -65,4 +65,27 @@ describe("reservation schemas", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("caps the party size on both public endpoints", () => {
+    expect(
+      availabilityQuerySchema.safeParse({
+        date: "2026-11-02",
+        guests: "13",
+      }).success,
+    ).toBe(false);
+    expect(
+      availabilityQuerySchema.safeParse({
+        date: "2026-11-02",
+        guests: "1000000",
+      }).success,
+    ).toBe(false);
+    expect(
+      createReservationSchema.safeParse({
+        date: "2026-11-02",
+        time: "18:30",
+        guestCount: 13,
+        customer: { name: "Анна Смирнова", phone: "+7 916 123-45-67" },
+      }).success,
+    ).toBe(false);
+  });
 });

@@ -9,6 +9,8 @@ import {
   isVercelDeployment,
   PREVIEW_DATABASE_URL_NAME,
   PREVIEW_DATABASE_URL_POOLED_NAME,
+  readDatabaseName,
+  readDatabaseSchema,
 } from "@/lib/database-env";
 
 describe("database environment selection", () => {
@@ -65,5 +67,41 @@ describe("database environment selection", () => {
 
   it("does not fail on an unknown VERCEL_ENV outside Vercel", () => {
     expect(getDatabaseTarget({ VERCEL_ENV: "staging" })).toBe("local");
+  });
+});
+
+describe("database URL inspection", () => {
+  it("reads the database name without echoing the URL", () => {
+    expect(
+      readDatabaseName(
+        "postgresql://user:password@localhost:5432/tablehouse_demo",
+      ),
+    ).toBe("tablehouse_demo");
+    expect(
+      readDatabaseName(
+        "postgresql://user:password@localhost:5432/tablehouse%20demo",
+      ),
+    ).toBe("tablehouse demo");
+    expect(
+      readDatabaseName("postgresql://user:password@localhost:5432"),
+    ).toBeUndefined();
+    expect(readDatabaseName("not a url")).toBeUndefined();
+  });
+
+  it("reads the schema and defaults to public", () => {
+    expect(
+      readDatabaseSchema(
+        "postgresql://user:password@localhost:5432/postgres?schema=tablehouse_demo",
+      ),
+    ).toBe("tablehouse_demo");
+    expect(
+      readDatabaseSchema(
+        "postgresql://user:password@localhost:5432/postgres?schema=public",
+      ),
+    ).toBe("public");
+    expect(
+      readDatabaseSchema("postgresql://user:password@localhost:5432/postgres"),
+    ).toBe("public");
+    expect(readDatabaseSchema("not a url")).toBe("public");
   });
 });

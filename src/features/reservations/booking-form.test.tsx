@@ -22,6 +22,7 @@ const restaurant: PublicRestaurantProfile = {
   openTime: "10:00",
   closeTime: "23:00",
   timezone: "Europe/Moscow",
+  maxPartySize: 12,
 };
 
 function renderForm() {
@@ -267,5 +268,50 @@ describe("public booking flow", () => {
     ).toString();
 
     expect(screen.getByLabelText("Дата")).toHaveAttribute("min", minimumDate);
+  });
+
+  it("rejects a visit date before the restaurant's today", async () => {
+    const user = userEvent.setup();
+    const yesterday = Temporal.Now.plainDateISO(restaurant.timezone)
+      .subtract({ days: 1 })
+      .toString();
+    renderForm();
+
+    const dateInput = screen.getByLabelText("Дата");
+    await user.clear(dateInput);
+    await user.type(dateInput, yesterday);
+    await user.click(await screen.findByRole("button", { name: "18:00" }));
+    await user.click(screen.getByRole("button", { name: "Продолжить" }));
+
+    expect(
+      await screen.findByText("Выберите сегодняшнюю или будущую дату"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Ваши контакты" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains when no table fits the party size instead of blaming the time", async () => {
+    const user = userEvent.setup();
+    serviceMocks.submitReservation.mockRejectedValue(
+      new ApiRequestError(
+        409,
+        "NO_TABLE_AVAILABLE",
+        "Нет активного стола подходящей вместимости",
+      ),
+    );
+    renderForm();
+    await selectSlotAndContinue(user);
+    await fillContact(user);
+    await user.click(screen.getByRole("button", { name: "Проверить данные" }));
+    await user.click(screen.getByRole("button", { name: "Отправить заявку" }));
+
+    expect(
+      await screen.findByText(/нет подходящего стола/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Это время уже заняли/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Спасибо/ }),
+    ).not.toBeInTheDocument();
   });
 });
