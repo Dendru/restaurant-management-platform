@@ -9,6 +9,20 @@ PostgreSQL and Prisma. The focus is production behaviour: server-side
 authorization on every page and admin route, timezone-correct scheduling,
 concurrency-safe booking and a reproducible local setup.
 
+## Live demo
+
+**[tablehouse-demo.vercel.app](https://tablehouse-demo.vercel.app)** — a public
+instance running on seeded demo data, deployed as a separate Vercel project.
+
+The demo is isolated from Production: it connects to its own `tablehouse_demo`
+schema inside the Preview database and fails closed if the direct or pooled URL
+selects a different schema, so it can never read or write the Production
+database. The demo manager account is read-only — it can browse reservations,
+the floor plan and analytics, while every mutation and the settings and staff
+sections are rejected with `403 DEMO_READ_ONLY`. A scheduled GitHub Actions
+workflow restores the canonical seed, so the data can be changed freely. Demo
+staff credentials are shared privately and are not stored in this repository.
+
 ## Screenshots
 
 All screenshots are taken from the running application with its seeded demo
