@@ -1,135 +1,215 @@
-# Tablehouse — Restaurant Management Platform
+# Tablehouse — Restaurant Booking & Management Platform
 
-A full-stack reservation platform for restaurants: a public booking flow for
-guests and a staff admin panel for reservations, floor plan management and
-occupancy analytics.
+Tablehouse is a full-stack restaurant platform for taking table reservations and
+running the daily work around them. Guests can check availability and request a
+table; restaurant staff get an admin panel for reservations, the floor plan,
+guest contacts and occupancy analytics.
 
-Portfolio project built with Next.js (Pages Router), React, TypeScript,
-PostgreSQL and Prisma. The focus is production behaviour: server-side
-authorization on every page and admin route, timezone-correct scheduling,
-concurrency-safe booking and a reproducible local setup.
+It is a portfolio project built with Next.js (Pages Router), React, TypeScript,
+PostgreSQL and Prisma. The focus is production behaviour rather than a visual
+mock-up: server-side authorization on every page and admin route,
+timezone-correct scheduling, concurrency-safe booking, database migrations and
+a reproducible local setup.
 
-## Live demo
+> **Live Demo:** <https://tablehouse-demo.vercel.app>
+>
+> **Production:** <https://restaurant-management-platform-ten.vercel.app>
 
-**[tablehouse-demo.vercel.app](https://tablehouse-demo.vercel.app)** — a public
-instance running on seeded demo data, deployed as a separate Vercel project.
+The Demo is the environment to explore. Production is a separate deployment
+with its own database and real owner account.
 
-The demo is isolated from Production: it connects to its own `tablehouse_demo`
-schema inside the Preview database and fails closed if the direct or pooled URL
-selects a different schema, so it can never read or write the Production
-database. The demo manager account is read-only — it can browse reservations,
-the floor plan and analytics, while every mutation and the settings and staff
-sections are rejected with `403 DEMO_READ_ONLY`. A scheduled GitHub Actions
-workflow restores the canonical seed, so the data can be changed freely. Demo
-staff credentials are shared privately and are not stored in this repository.
+## Live Demo
+
+The Demo is an isolated portfolio environment with synthetic restaurant data.
+It runs as a separate Vercel project and a separate PostgreSQL schema, so it
+cannot read or write the Production database.
+
+| | |
+| --- | --- |
+| Public booking page | <https://tablehouse-demo.vercel.app> |
+| Staff admin panel | <https://tablehouse-demo.vercel.app/admin/login> |
+| Email | `demo@tablehouse.test` |
+| Password | `pjo8_0xkNbb6uPEHu6u__NLXAKLKilIn` |
+| Role | `MANAGER` |
+
+The account is intentionally **read-only**. It can browse the dashboard,
+reservations, the floor plan and analytics. Every mutation is rejected by the
+server with `403 DEMO_READ_ONLY`, and the settings and staff sections are not
+available at all. Hiding buttons in the UI is only a convenience; the API guard
+is the real boundary.
+
+The Demo data is reset every day at **03:00 Europe/Moscow** (00:00 UTC) by a
+GitHub Actions workflow. The reset restores 27 synthetic reservations, 12
+guests, 3 zones and 18 tables, and it keeps the same public demo account. The
+password above is a dedicated Demo credential; it is not used by Production or
+local development.
+
+Production stays separate:
+
+| | |
+| --- | --- |
+| Application | <https://restaurant-management-platform-ten.vercel.app> |
+| Database | Dedicated `tablehouse-db` |
+| Access | Owner account only; not published |
+
+Please explore the Demo rather than changing Production data.
 
 ## Screenshots
 
-All screenshots are taken from the running application with its seeded demo
-data. The interface is currently in Russian.
+All screenshots are taken from the deployed Demo with its canonical seed data.
+The interface is in Russian.
 
-**Public booking flow** — availability for the selected date and party size,
-three-step form with server-side validation.
+**Public booking** — live availability for the selected date and party size,
+followed by a three-step form with server-side validation.
 
 ![Public booking flow](docs/screenshots/01-public-booking.png)
 
-**Reservations** — status and date filters, guest contacts, assigned table and
-status actions.
+**Admin overview** — today's bookings, status counters and the active read-only
+notice for the demo account.
+
+![Admin dashboard](docs/screenshots/05-admin-dashboard.png)
+
+**Reservations** — status and date filters, guest contacts, assigned tables and
+the read-only action state.
 
 ![Admin reservations](docs/screenshots/02-admin-reservations.png)
 
-**Floor plan editor** — drag-and-drop table layout per zone, with occupancy
-states and save/undo.
+**Floor plan** — zones and tables on a persisted 1200 × 600 plan canvas, with
+occupancy states and zoom controls.
 
-![Floor plan editor](docs/screenshots/03-floor-plan.png)
+![Floor plan](docs/screenshots/03-floor-plan.png)
 
 **Analytics** — KPIs, daily dynamics, weekday and hour distribution for a
-30-day range.
+selected range, calculated in the restaurant's timezone.
 
 ![Analytics dashboard](docs/screenshots/04-analytics.png)
 
 ## Features
 
-**Guest booking**
+### Guest booking
 
-- Availability search by date and party size with local restaurant slots.
-- Three-step booking form (time → contact details → review) with validation of
-  name, phone and comment.
-- Result screen with the confirmation code.
+- Availability search by date and party size, using the restaurant's opening
+  hours, slot interval, table capacities and existing reservations.
+- Three-step booking flow: time → contact details → review.
+- Validation of name, phone, comment and party size on the client and the
+  server; invalid or past dates are rejected with structured API errors.
+- Confirmation screen with the reservation code.
 
-**Reservations**
+### Reservations and business rules
 
 - Automatic table assignment based on capacity.
 - Overlap protection inside a `Serializable` transaction with retries on
   serialization and deadlock errors.
-- `PENDING` request with a hold that stops blocking the table once it expires
-  (`PENDING_HOLD_MINUTES`, default 10 minutes).
-- Status transitions and table reassignment from the admin panel.
+- `PENDING` requests hold a table only until `holdExpiresAt`; after that the
+  slot becomes available again (`PENDING_HOLD_MINUTES`).
+- Status transitions (`PENDING`, `CONFIRMED`, `CANCELLED`, `COMPLETED`,
+  `NO_SHOW`) and table reassignment from the admin panel.
+- Guest records are created and updated automatically from bookings; the
+  reservation list and detail card expose the contact details linked to them.
 
-**Admin panel**
+### Floor plan
 
-- Daily overview, reservation list and reservation detail card.
-- Zones and tables, interactive drag-and-drop floor plan.
-- Restaurant settings, staff management and analytics.
-- `OWNER` / `MANAGER` / `HOST` roles enforced server-side on every page and
-  every admin API route.
+- Zones and tables with capacity, active state, shape and position.
+- Interactive plan editor with drag-and-drop, zoom, occupancy states and
+  save/undo.
+- Server-side validation keeps every table inside the plan canvas.
 
-**Analytics**
+### Staff and roles
 
-- KPIs, daily dynamics, weekday and hour distribution, status breakdown.
+- `OWNER` / `MANAGER` / `HOST` roles enforced on every admin page and API route.
+- Staff creation, role changes, activation and password changes.
+- The last active `OWNER` cannot be demoted or deactivated.
+- Passwords are hashed with bcrypt (cost 12).
+
+### Analytics
+
+- Booking totals, status breakdown, average party size and no-show rate.
+- Daily dynamics, weekday and hour distribution.
 - 7/30/90-day presets or a custom range up to 366 days, bucketed in the
   restaurant's timezone.
 
-**Demo Mode**
+### Demo mode
 
-- Optional public demo account (`MANAGER`) with server-enforced read-only
-  access to reservations, floor plan and analytics.
-- Settings and staff management are denied entirely; forbidden operations
-  return `403 DEMO_READ_ONLY`.
-- Separate demo database or a dedicated schema inside the existing Preview
-  database, fail-closed environment checks, canonical seed and a safe
-  `npm run demo:reset` command for daily restoration.
+- A single `MANAGER` account with `isDemo = true` and server-enforced
+  read-only access.
+- Settings and staff routes deny both reads and writes; other admin routes deny
+  writes with `403 DEMO_READ_ONLY`.
+- Fail-closed database/schema guards, a canonical seed and a guarded
+  `npm run demo:reset` command.
+- Daily restoration through GitHub Actions.
 
-**Operations**
+### Operations
 
-- `GET /api/health` with PostgreSQL status for liveness and readiness probes.
-- Idempotent seed that creates a demo restaurant and, outside Demo Mode, the
-  first `OWNER`.
-- CI pipeline (typecheck, lint, tests, build) against PostgreSQL 14.
+- `GET /api/health` reports PostgreSQL availability for liveness/readiness
+  probes.
+- Idempotent seed that creates demo data and, outside Demo Mode, the first
+  `OWNER`.
+- CI pipeline with typecheck, lint, tests and a production build against
+  PostgreSQL.
 
 ## Tech stack
 
-| Layer             | Technology                                              |
-| ----------------- | ------------------------------------------------------- |
-| Framework         | Next.js 16.4.6 (Pages Router)                           |
-| UI                | React 19.3, Tailwind CSS 4.3                            |
-| Language          | TypeScript 5.9 (`strict`)                               |
-| Data              | PostgreSQL 14+ (PostgreSQL 17 on Prisma Postgres), Prisma 7.10 with `@prisma/adapter-pg` |
-| Server state      | TanStack Query 5.105, Axios 1.21                        |
-| Forms             | React Hook Form 7.91, Zod 4.6                           |
-| Auth              | `iron-session` (encrypted httpOnly cookie), `bcryptjs`  |
-| Time and phone    | `@js-temporal/polyfill`, `libphonenumber-js`            |
-| Charts            | Recharts 3.10                                           |
-| Testing and lint  | Vitest 5, React Testing Library, ESLint 9               |
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js 16.4 (Pages Router) |
+| UI | React 19.3, Tailwind CSS 4.3 |
+| Language | TypeScript 5.9 (`strict`) |
+| Data | PostgreSQL 14+ (PostgreSQL 17 on Prisma Postgres), Prisma 7.10 with `@prisma/adapter-pg` |
+| Server state | TanStack Query 5.105, Axios 1.21 |
+| Forms and validation | React Hook Form 7.91, Zod 4.6 |
+| Auth and sessions | `iron-session` encrypted httpOnly cookie, `bcryptjs` |
+| Time and phone | `@js-temporal/polyfill`, `libphonenumber-js` |
+| Charts | Recharts 3.10 |
+| Testing and lint | Vitest 5, React Testing Library, ESLint 9 |
+| Deployment and CI | Vercel, GitHub Actions, Prisma migrations |
 
-## Architecture at a glance
+## Architecture and technical decisions
 
 - **Rendering.** `/` and every `/admin/*` page are server-rendered with
   `getServerSideProps`; admin data is then fetched in the browser through
-  TanStack Query.
-- **Layers.** `src/pages/api/*` routes only validate the request and call
-  services; business logic lives in `src/server/services/*`, client HTTP
-  functions in `src/services/*`, Zod schemas in `src/schemas/*`. Prisma never
-  reaches the client bundle.
-- **Data.** `Restaurant`, `Zone`, `Table`, `Customer`, `Reservation`,
-  `StaffUser`. Timestamps are stored in UTC (`startsAt`, `endsAt`), while slots,
-  display and analytics boundaries are computed in `Restaurant.timezone`.
-- **Auth.** Passwords are hashed with bcrypt; the session is an encrypted
-  httpOnly cookie (`iron-session`) that stores only the staff id. Role and
-  activity are re-read from the database on every request.
-- **Errors.** Every API response uses one envelope: `{ success, data }` or
-  `{ success, error: { code, message, details? } }`. Internal errors are logged
-  without secrets and returned as `INTERNAL_ERROR`.
+  TanStack Query. The initial access check happens on the server, not in the
+  client bundle.
+- **Layers.** `src/pages/api/*` routes validate the request and call services;
+  business logic lives in `src/server/services/*`, client HTTP functions in
+  `src/services/*`, Zod schemas in `src/schemas/*`. Prisma is never imported
+  into client code.
+- **Data model.** `Restaurant`, `Zone`, `Table`, `Customer`, `Reservation`,
+  `StaffUser`. Visit times are stored in UTC (`startsAt`, `endsAt`); slot
+  generation, day boundaries and analytics are computed in
+  `Restaurant.timezone` with `@js-temporal/polyfill`.
+- **Booking concurrency.** Availability and table assignment run in a
+  `Serializable` transaction. Serialization/deadlock failures are retried up to
+  three times, so two simultaneous requests cannot reserve the same table.
+  `PENDING` reservations carry a hold deadline and stop blocking the table once
+  it expires.
+- **Auth.** Passwords are hashed with bcrypt. The session is an encrypted
+  httpOnly cookie that stores only the staff id; role and activity are re-read
+  from the database on every request. Admin API routes go through one
+  `withAdminApiAuth` guard that checks the session, same-origin requests for
+  mutations, role permissions and Demo Mode.
+- **Validation and errors.** Every API response uses one envelope:
+  `{ success, data }` or `{ success, error: { code, message, details? } }`.
+  Internal errors are logged without secrets and returned as `INTERNAL_ERROR`.
+- **Migrations.** The eight Prisma migrations in `prisma/migrations/` are the
+  source of truth for the schema. `npm run db:deploy` applies existing
+  migrations in production; `npm run db:generate` regenerates the Prisma Client
+  after a schema change.
+- **Environment isolation.** Production uses `DATABASE_URL` and
+  `DATABASE_URL_POOLED`. Vercel Preview uses only `PREVIEW_DATABASE_URL` and
+  `PREVIEW_DATABASE_URL_POOLED` and fails closed if either is missing. The Demo
+  is a separate Vercel project pointing at its own `tablehouse_demo` schema in
+  the Preview database; `DEMO_DATABASE_NAME` and `DEMO_DATABASE_SCHEMA` are
+  checked against both direct and pooled URLs before any request, seed or reset.
+- **Demo read-only model.** The `isDemo` flag is read from the database on every
+  request. `withAdminApiAuth` applies the demo policy before the role check:
+  mutating methods are rejected for every admin route, while settings and staff
+  use `demo: "deny"` to block reads as well. A misconfigured role cannot turn
+  the demo account into a regular employee.
+- **Demo reset.** `scripts/demo-reset.ts` checks the demo mode, database name,
+  schema and contents, refuses to clear a database with non-demo staff, and
+  delegates the actual restore to the canonical seed. The GitHub Actions
+  workflow runs the dry-run first, then the reset, using the `demo` Environment
+  secrets.
 
 ## Getting started
 
@@ -137,7 +217,8 @@ states and save/undo.
 
 - Node.js 22.12 or newer (enforced by `engines` in `package.json`).
 - npm — the lockfile is committed, so install with `npm ci`.
-- PostgreSQL 14; integration tests need a separate `tablehouse_test` database.
+- PostgreSQL 14 or newer. Integration tests need a separate `tablehouse_test`
+  database.
 
 ### 1. Clone and install
 
@@ -167,13 +248,21 @@ postgresql://postgres:postgres@localhost:5432/tablehouse_test?schema=public
 cp .env.example .env
 ```
 
-On Windows: `copy .env.example .env`. Then set `DATABASE_URL`,
-`SESSION_SECRET` (at least 32 characters) and `SEED_STAFF_PASSWORD`
-(16–128 characters). Generate a session secret with:
+On Windows: `copy .env.example .env`. Then set:
+
+- `DATABASE_URL` — the local `tablehouse` database.
+- `SESSION_SECRET` — at least 32 characters.
+- `SEED_STAFF_PASSWORD` — 16–128 characters for the first `OWNER`.
+- `TEST_DATABASE_URL` — optional; enables the integration tests.
+
+Generate a session secret with:
 
 ```bash
 node --input-type=module -e "import { randomBytes } from 'node:crypto'; process.stdout.write(randomBytes(32).toString('base64url'))"
 ```
+
+`.env` is ignored by git. Never commit real passwords, session secrets or
+connection strings.
 
 ### 4. Prepare the database and start
 
@@ -192,59 +281,61 @@ npm run dev
 `db:generate` must be run after every change to `prisma/schema.prisma`: Prisma 7
 does not generate the client during migration. Production uses `db:deploy`.
 
+### Useful scripts
+
+| Script | Description |
+| --- | --- |
+| `npm run dev` | Start the development server. |
+| `npm run build` | Generate Prisma Client and run the production build. |
+| `npm run start` | Start the production server (`PORT`, default `3000`). |
+| `npm run lint` | ESLint. |
+| `npm run typecheck` | TypeScript without emitting files. |
+| `npm test` | Run the Vitest suite once. |
+| `npm run test:watch` | Run Vitest in watch mode. |
+| `npm run db:generate` | Generate Prisma Client into `src/generated/prisma`. |
+| `npm run db:migrate` | Apply migrations in development and create new ones. |
+| `npm run db:deploy` | Apply existing migrations in production. |
+| `npm run db:seed` | Idempotent seed: demo data and, outside Demo Mode, the first `OWNER`. |
+| `npm run demo:reset` | Restore the demo database. |
+| `npm run demo:reset:dry` | Print the demo reset plan without deleting or seeding. |
+| `npm run db:test:deploy` | Apply migrations to `tablehouse_test`. |
+| `npm run db:test:status` | Show migration status of `tablehouse_test`. |
+
 ## Environment variables
 
-Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git.
+Copy `.env.example` to `.env` and fill in the values. The table below lists the
+variables the application actually reads.
 
-| Variable                        | Required  | Purpose                                                                                                        |
-| ------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                  | yes       | Direct PostgreSQL URL for Production, local development and CI: Prisma CLI, migrations, seed, demo reset and the app fallback. Add `sslmode` for managed PostgreSQL. |
-| `DATABASE_URL_POOLED`           | no        | Pooled URL for Production and local application traffic; falls back to `DATABASE_URL` when empty. The Vercel Prisma Postgres integration may provide it automatically; if missing, add it from Prisma Console. |
-| `PREVIEW_DATABASE_URL`          | for Preview | Direct URL of the Preview database. Required when `VERCEL_ENV=preview`; never falls back to `DATABASE_URL`. |
-| `PREVIEW_DATABASE_URL_POOLED`   | for Preview | Pooled URL of the Preview database. Required when `VERCEL_ENV=preview`; never falls back to `DATABASE_URL_POOLED`. |
-| `SESSION_SECRET`                | yes       | Session cookie encryption key, at least 32 characters. The placeholder from `.env.example` is rejected in production. |
-| `TEST_DATABASE_URL`             | for tests | Separate `tablehouse_test` database; without it integration tests are skipped.                                  |
-| `SEED_STAFF_EMAIL`              | no        | Email of the first staff member; defaults to `manager@tablehouse.test`, set a real one for production.          |
-| `SEED_STAFF_PASSWORD`           | for seed  | Password of the created `OWNER` when seeding a normal database (16–128 characters). Not needed in Demo Mode, which creates only a demo `MANAGER`. Never stored in the repository. |
-| `SEED_RESTAURANT_NAME`          | no        | Name of the restaurant created by the seed.                                                                     |
-| `SEED_DEMO_DATA`                | no        | `true`/`false`: demo zones, tables, customers and reservations. Defaults to `true` outside production.          |
-| `SEED_ALLOW_DEMO_IN_PRODUCTION` | no        | Extra safety switch that allows the demo seed when `NODE_ENV=production`.                                       |
-| `SEED_BASE_DATE`                | no        | `YYYY-MM-DD` date used as the base for generated demo data.                                                     |
-| `SEED_DEMO_HOLD_MINUTES`        | no        | Lifetime of seeded `PENDING` demo bookings in minutes; defaults to `10`. Use `1440` for the public demo.        |
-| `PENDING_HOLD_MINUTES`          | no        | Lifetime of `PENDING` bookings created by the public form; defaults to `10`. Raise it for a read-only demo (`120`). |
-| `DEMO_MODE_ENABLED`             | no        | `true` enables the public read-only demo account. Disabled by default.                                          |
-| `DEMO_DATABASE_NAME`            | for demo  | Demo database name; must exactly match the database in `DATABASE_URL` (the direct URL).                        |
-| `DEMO_DATABASE_SCHEMA`          | no        | Optional schema guard for a demo isolated in its own schema (for example `tablehouse_demo` in the Preview database). When set, both the direct and pooled URLs must select exactly that schema. |
-| `DEMO_STAFF_EMAIL`              | no        | Demo account email; defaults to `demo@tablehouse.test`.                                                          |
-| `DEMO_STAFF_PASSWORD`           | for demo  | Password of the demo `MANAGER` (16–128 characters); required by the demo seed and reset.                        |
-| `TRUSTED_PROXY_HOPS`            | no        | Number of trusted reverse proxies in front of the app; defaults to `0`.                                          |
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Direct PostgreSQL URL for Production, local development and CI: Prisma CLI, migrations, seed, demo reset and the app fallback. Add `sslmode` for managed PostgreSQL. |
+| `DATABASE_URL_POOLED` | no | Pooled URL for Production and local application traffic; falls back to `DATABASE_URL` when empty. |
+| `PREVIEW_DATABASE_URL` | for Preview | Direct URL of the Preview database. Required when `VERCEL_ENV=preview`; never falls back to `DATABASE_URL`. |
+| `PREVIEW_DATABASE_URL_POOLED` | for Preview | Pooled URL of the Preview database. Required when `VERCEL_ENV=preview`; never falls back to `DATABASE_URL_POOLED`. |
+| `SESSION_SECRET` | yes | Session cookie encryption key, at least 32 characters. The placeholder from `.env.example` is rejected in production. |
+| `TEST_DATABASE_URL` | for tests | Separate `tablehouse_test` database; without it integration tests are skipped. |
+| `SEED_STAFF_EMAIL` | no | Email of the first staff member; defaults to `manager@tablehouse.test`. |
+| `SEED_STAFF_PASSWORD` | for seed | Password of the created `OWNER` when seeding a normal database (16–128 characters). Not needed in Demo Mode. |
+| `SEED_RESTAURANT_NAME` | no | Name of the restaurant created by the seed. |
+| `SEED_DEMO_DATA` | no | `true`/`false`: demo zones, tables, customers and reservations. Defaults to `true` outside production. |
+| `SEED_ALLOW_DEMO_IN_PRODUCTION` | no | Extra safety switch that allows the demo seed when `NODE_ENV=production`. |
+| `SEED_BASE_DATE` | no | `YYYY-MM-DD` anchor for generated demo data. |
+| `SEED_DEMO_HOLD_MINUTES` | no | Lifetime of seeded `PENDING` demo bookings in minutes; defaults to `10`. The public demo uses `1440`. |
+| `PENDING_HOLD_MINUTES` | no | Lifetime of `PENDING` bookings created by the public form; defaults to `10`. The public demo uses `120`. |
+| `DEMO_MODE_ENABLED` | no | `true` enables the public read-only demo account. Disabled by default. |
+| `DEMO_DATABASE_NAME` | for demo | Demo database name; must exactly match the database in the direct URL. |
+| `DEMO_DATABASE_SCHEMA` | no | Optional schema guard for a demo isolated in its own schema (for example `tablehouse_demo`). When set, both direct and pooled URLs must select exactly that schema. |
+| `DEMO_STAFF_EMAIL` | no | Demo account email; defaults to `demo@tablehouse.test`. |
+| `DEMO_STAFF_PASSWORD` | for demo | Password of the demo `MANAGER` (16–128 characters); required by the demo seed and reset. The public portfolio demo value is documented in [Live Demo](#live-demo). |
+| `TRUSTED_PROXY_HOPS` | no | Number of trusted reverse proxies in front of the app; defaults to `0`. |
 
 Required variables are validated centrally in `src/lib/env.ts` at server start
 (`src/instrumentation.ts`) and when the Prisma Client is created. The required
 set depends on the deployment: Production and local development use
-`DATABASE_URL`, while `VERCEL_ENV=preview` requires both `PREVIEW_DATABASE_URL`
-and `PREVIEW_DATABASE_URL_POOLED`. Error messages contain only variable names
-and format requirements — values and secrets never reach the logs.
-
-## Scripts
-
-| Script                 | Description                                              |
-| ---------------------- | -------------------------------------------------------- |
-| `npm run dev`          | Start the development server.                             |
-| `npm run build`        | Generate Prisma Client and run the production build.      |
-| `npm run start`        | Start the production server (`PORT`, default `3000`).     |
-| `npm run lint`         | ESLint.                                                   |
-| `npm run typecheck`    | TypeScript without emitting files.                        |
-| `npm test`             | Run the Vitest suite once.                                |
-| `npm run test:watch`   | Run Vitest in watch mode.                                 |
-| `npm run db:generate`  | Generate Prisma Client into `src/generated/prisma`.       |
-| `npm run db:migrate`   | Apply migrations in development and create new ones.      |
-| `npm run db:deploy`    | Apply existing migrations in production.                  |
-| `npm run db:seed`      | Idempotent seed: demo data and, outside Demo Mode, the first `OWNER`. |
-| `npm run demo:reset`   | Restore the demo database.                               |
-| `npm run demo:reset:dry` | Print the demo reset plan without deleting or seeding. |
-| `npm run db:test:deploy` | Apply migrations to `tablehouse_test`.                  |
-| `npm run db:test:status` | Show migration status of `tablehouse_test`.             |
+`DATABASE_URL`, while `VERCEL_ENV=preview` requires both
+`PREVIEW_DATABASE_URL` and `PREVIEW_DATABASE_URL_POOLED`. Error messages contain
+only variable names and format requirements; values and secrets never reach the
+logs.
 
 ## Deploying to Vercel with Prisma Postgres
 
@@ -296,14 +387,20 @@ The detailed operational documentation is currently written in Russian.
 
 ## Limitations
 
+This is a portfolio project, not a commercial SaaS product. It is deliberately
+single-tenant: services always work with the first restaurant by `createdAt`.
+
 - Rate limiting is stored in process memory; multiple instances need shared
   storage such as Redis.
 - Sessions are stateless and cannot be revoked before the cookie expires
   (8 hours).
 - The CSP allows inline scripts and `'unsafe-eval'`, which Next.js requires; a
   nonce-based policy is not implemented.
-- The application is single-tenant: services always work with the first
-  restaurant by `createdAt`.
-- No email or SMS notifications and no staff password recovery.
+- There is no booking idempotency key, so a client that retries a timed-out
+  request could create a second reservation.
+- No email or SMS notifications, no staff password recovery and no payment or
+  financial reporting.
+- The Demo is read-only and its data is reset daily; Production and the Demo are
+  separate deployments with separate databases.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#ограничения) for the full list.

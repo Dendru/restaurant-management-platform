@@ -1,5 +1,6 @@
 import { compare, hash } from "bcryptjs";
 import { createDirectPrismaClient } from "../src/lib/create-prisma-client";
+import { defaultGridTablePosition } from "../src/lib/floor-layout";
 import { normalizePhoneNumber } from "../src/lib/phone";
 import {
   assertDemoModeReady,
@@ -139,6 +140,8 @@ const tableDefinitions = Array.from({ length: 18 }, (_, index) => {
   // 12-seat table. The 12-seat table keeps the public form's full 1–12 party
   // range bookable in the demo instead of offering sizes the floor cannot seat.
   const capacities = [2, 2, 4, 4, 6, 12];
+  const positionInZone = index % 6;
+  const position = defaultGridTablePosition(positionInZone);
 
   return {
     id: stableId(100 + index),
@@ -147,6 +150,10 @@ const tableDefinitions = Array.from({ length: 18 }, (_, index) => {
     zoneId: stableId(zone.id),
     restaurantId,
     isActive: true,
+    // A reset deletes and recreates the demo tables, so the seed has to place
+    // them again. A normal reseed only updates capacity and keeps any layout
+    // changes made by a demo visitor.
+    ...position,
   };
 });
 

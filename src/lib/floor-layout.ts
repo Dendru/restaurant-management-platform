@@ -102,6 +102,28 @@ function boxesOverlap(a: FloorBox, b: FloorBox): boolean {
 }
 
 /**
+ * Deterministic grid position used by the seed when it recreates a demo floor.
+ *
+ * `index` is the table's position inside its zone. The default of four columns
+ * mirrors the backfill used by the floor-layout migration, so a freshly seeded
+ * demo never shows all tables stacked at (0, 0).
+ */
+export function defaultGridTablePosition(
+  index: number,
+  columns = 4,
+  size = FLOOR_TABLE_DEFAULT_SIZE,
+): { posX: number; posY: number } {
+  const safeColumns = Math.max(1, Math.floor(columns));
+  const safeIndex = Math.max(0, Math.floor(index));
+  const step = size + FLOOR_PLAN_GAP;
+
+  return {
+    posX: FLOOR_PLAN_MARGIN + (safeIndex % safeColumns) * step,
+    posY: FLOOR_PLAN_MARGIN + Math.floor(safeIndex / safeColumns) * step,
+  };
+}
+
+/**
  * Finds a free grid slot inside the zone canvas.
  *
  * New tables created from the classic CRUD form do not carry coordinates, so
