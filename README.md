@@ -18,6 +18,11 @@ a reproducible local setup.
 The Demo is the environment to explore. Production is a separate deployment
 with its own database and real owner account.
 
+**Contents:** [Live Demo](#live-demo) · [Screenshots](#screenshots) ·
+[Features](#features) · [Tech stack](#tech-stack) ·
+[Architecture](#architecture-and-technical-decisions) ·
+[Getting started](#getting-started) · [Limitations](#limitations)
+
 ## Live Demo
 
 The Demo is an isolated portfolio environment with synthetic restaurant data.
