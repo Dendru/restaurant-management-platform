@@ -1,22 +1,12 @@
 # Tablehouse — Restaurant Booking & Management Platform
 
-Tablehouse is a full-stack restaurant platform for taking table reservations and
-running the daily work around them. Guests can check availability and request a
-table; restaurant staff get an admin panel for reservations, the floor plan,
-guest contacts and occupancy analytics.
+**Tablehouse** — портфолио-проект платформы управления ресторанными бронированиями: гости выбирают время, а команда работает с бронями, залом и аналитикой. Технически интересны защита от двойного бронирования через Serializable-транзакции, роли OWNER/MANAGER/HOST и аналитика в часовом поясе ресторана.
 
-It is a portfolio project built with Next.js (Pages Router), React, TypeScript,
-PostgreSQL and Prisma. The focus is production behaviour rather than a visual
-mock-up: server-side authorization on every page and admin route,
-timezone-correct scheduling, concurrency-safe booking, database migrations and
-a reproducible local setup.
+Это не коммерческий продукт и не внедрение у реального ресторана. Проект собран на Next.js (Pages Router), React, TypeScript, PostgreSQL и Prisma; акцент — на серверной авторизации, конкурентно-безопасном бронировании, миграциях и воспроизводимом локальном запуске.
 
 > **Live Demo:** <https://tablehouse-demo.vercel.app>
 >
-> **Production:** <https://restaurant-management-platform-ten.vercel.app>
-
-The Demo is the environment to explore. Production is a separate deployment
-with its own database and real owner account.
+> **GitHub Repository:** <https://github.com/Dendru/restaurant-management-platform>
 
 **Contents:** [Live Demo](#live-demo) · [Screenshots](#screenshots) ·
 [Features](#features) · [Tech stack](#tech-stack) ·
@@ -33,11 +23,15 @@ cannot read or write the Production database.
 | --- | --- |
 | Public booking page | <https://tablehouse-demo.vercel.app> |
 | Staff admin panel | <https://tablehouse-demo.vercel.app/admin/login> |
-| Email | `demo@tablehouse.test` |
-| Password | `pjo8_0xkNbb6uPEHu6u__NLXAKLKilIn` |
-| Role | `MANAGER` |
+| Demo access | Click **«Войти как демо»** on the login page |
+| Role | `MANAGER`, read-only |
 
-The account is intentionally **read-only**. It can browse the dashboard,
+Open the [staff login page](https://tablehouse-demo.vercel.app/admin/login) and
+press **«Войти как демо»**. The server signs you in with the configured demo
+account, so there is no password to copy and no manual credentials to type.
+Manual email/password login remains available for regular staff accounts.
+
+The demo account is intentionally **read-only**. It can browse the dashboard,
 reservations, the floor plan and analytics. Every mutation is rejected by the
 server with `403 DEMO_READ_ONLY`, and the settings and staff sections are not
 available at all. Hiding buttons in the UI is only a convenience; the API guard
@@ -46,18 +40,11 @@ is the real boundary.
 The Demo data is reset every day at **03:00 Europe/Moscow** (00:00 UTC) by a
 GitHub Actions workflow. The reset restores 27 synthetic reservations, 12
 guests, 3 zones and 18 tables, and it keeps the same public demo account. The
-password above is a dedicated Demo credential; it is not used by Production or
-local development.
+demo password lives only in the Demo project's server-side environment and is
+never sent to the browser.
 
-Production stays separate:
-
-| | |
-| --- | --- |
-| Application | <https://restaurant-management-platform-ten.vercel.app> |
-| Database | Dedicated `tablehouse-db` |
-| Access | Owner account only; not published |
-
-Please explore the Demo rather than changing Production data.
+Production is a separate deployment with its own database and owner account.
+It is not part of the public portfolio presentation and is not linked here.
 
 ## Screenshots
 
@@ -331,7 +318,7 @@ variables the application actually reads.
 | `DEMO_DATABASE_NAME` | for demo | Demo database name; must exactly match the database in the direct URL. |
 | `DEMO_DATABASE_SCHEMA` | no | Optional schema guard for a demo isolated in its own schema (for example `tablehouse_demo`). When set, both direct and pooled URLs must select exactly that schema. |
 | `DEMO_STAFF_EMAIL` | no | Demo account email; defaults to `demo@tablehouse.test`. |
-| `DEMO_STAFF_PASSWORD` | for demo | Password of the demo `MANAGER` (16–128 characters); required by the demo seed and reset. The public portfolio demo value is documented in [Live Demo](#live-demo). |
+| `DEMO_STAFF_PASSWORD` | for demo | Password of the demo `MANAGER` (16–128 characters); used by the one-click demo login and required by the demo seed and reset. It is server-only and never sent to the browser. |
 | `TRUSTED_PROXY_HOPS` | no | Number of trusted reverse proxies in front of the app; defaults to `0`. |
 
 Required variables are validated centrally in `src/lib/env.ts` at server start

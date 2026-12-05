@@ -40,7 +40,8 @@ curl -i http://localhost:3000/api/health
 ## Вход сотрудников и истёкшая сессия
 
 - Страница входа: `/admin/login`.
-- API: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
+- API: `POST /api/auth/login`, `POST /api/auth/demo-login`,
+  `POST /api/auth/logout`, `GET /api/auth/me`.
 - Серверные страницы `/admin/*` используют `requireAdminPage(context, roles)` и
   перенаправляют на `/admin/login?returnTo=...` при отсутствии сессии. Если
   сотрудник вошёл, но его роль не открывает страницу, он попадает на
@@ -63,6 +64,14 @@ curl -i http://localhost:3000/api/health
 клиент мог показать баннер и скрыть недоступные действия. Это только
 оформление: серверные ограничения от него не зависят. Подробнее —
 [DEMO.md](./DEMO.md).
+
+`POST /api/auth/demo-login` обслуживает кнопку **«Войти как демо»**. Endpoint
+принимает только same-origin `POST`, повторно проверяет `DEMO_MODE_ENABLED` и
+guard базы/schema, читает `DEMO_STAFF_EMAIL` и `DEMO_STAFF_PASSWORD` только на
+сервере, вызывает обычный `authenticateStaff` и создаёт штатную сессию. Если
+demo-режим выключен, конфигурация неполная или найденный аккаунт не имеет
+`isDemo = true`, возвращается общий `404 DEMO_LOGIN_UNAVAILABLE` без деталей
+конфигурации. Пароль в браузер не попадает.
 
 ## Аналитика
 
