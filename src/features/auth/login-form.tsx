@@ -3,11 +3,13 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/router";
 import { useForm } from "react-hook-form";
 import { loginSchema, type LoginCredentials } from "@/schemas/auth";
-import { loginStaff } from "@/services/auth";
+import { loginAsDemo, loginStaff } from "@/services/auth";
 import { ApiRequestError } from "@/types/api";
 
 interface LoginFormProps {
   redirectTo: string;
+  /** True only when the server confirms a valid demo deployment. */
+  demoLoginAvailable?: boolean;
 }
 
 function getLoginError(error: unknown): string {
@@ -22,7 +24,23 @@ function getLoginError(error: unknown): string {
   return "Сервис временно недоступен. Попробуйте позже.";
 }
 
-export function LoginForm({ redirectTo }: LoginFormProps) {
+function getDemoLoginError(error: unknown): string {
+  if (!(error instanceof ApiRequestError)) {
+    return "Не удалось открыть демо. Попробуйте ещё раз.";
+  }
+
+  if (error.status === 429) return "Слишком много попыток. Попробуйте позже.";
+  if (error.status === 0)
+    return "Не удалось связаться с сервером. Проверьте подключение.";
+  if (error.status === 404)
+    return "Демо-вход сейчас недоступен. Войдите с рабочей учётной записью.";
+  return "Не удалось открыть демо. Попробуйте ещё раз.";
+}
+
+export function LoginForm({
+  redirectTo,
+  demoLoginAvailable = false,
+}: LoginFormProps) {
   const router = useRouter();
   const form = useForm<LoginCredentials>({
     resolver: zodResolver(loginSchema),
@@ -35,10 +53,22 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
       await router.replace(redirectTo);
     },
   });
+  const demoMutation = useMutation({
+    mutationFn: loginAsDemo,
+    onSuccess: async () => {
+      await router.replace(redirectTo);
+    },
+  });
 
-  const submit = form.handleSubmit((credentials) =>
-    mutation.mutate(credentials),
-  );
+  const submit = form.handleSubmit((credentials) => {
+    demoMutation.reset();
+    mutation.mutate(credentials);
+  });
+
+  const startDemoLogin = () => {
+    mutation.reset();
+    demoMutation.mutate();
+  };
 
   return (
     <form className="space-y-5" onSubmit={submit} noValidate>
@@ -83,10 +113,7 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
       </div>
 
       {mutation.isError && (
-        <p
-          className="border-l-2 border-red-700 bg-red-50 px-4 py-3 text-sm text-red-800"
-          role="alert"
-        >
+        <p className="notice notice-error" role="alert">
           {getLoginError(mutation.error)}
         </p>
       )}
@@ -94,10 +121,36 @@ export function LoginForm({ redirectTo }: LoginFormProps) {
       <button
         className="button-primary w-full"
         type="submit"
-        disabled={form.formState.isSubmitting || mutation.isPending}
+        disabled={
+          form.formState.isSubmitting ||
+          mutation.isPending ||
+          demoMutation.isPending
+        }
       >
         {mutation.isPending ? "Входим…" : "Войти"}
       </button>
+
+      {demoLoginAvailable && (
+        <div className="space-y-3 border-t border-border pt-5">
+          <button
+            className="button-secondary w-full"
+            type="button"
+            disabled={demoMutation.isPending || mutation.isPending}
+            onClick={startDemoLogin}
+          >
+            {demoMutation.isPending ? "Открываем демо…" : "Войти как демо"}
+          </button>
+          <p className="text-center text-xs leading-5 text-secondary">
+            Демо-режим доступен только для просмотра: данные изменить нельзя.
+          </p>
+        </div>
+      )}
+
+      {demoMutation.isError && (
+        <p className="notice notice-error" role="alert">
+          {getDemoLoginError(demoMutation.error)}
+        </p>
+      )}
     </form>
   );
 }

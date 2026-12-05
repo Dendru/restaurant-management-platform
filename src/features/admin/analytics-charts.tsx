@@ -20,13 +20,15 @@ import type {
   AdminAnalyticsWeekdayPoint,
 } from "@/server/services/admin-analytics";
 
-const AXIS_TICK = { fill: "#777777", fontSize: 12 } as const;
-const AXIS_LINE = { stroke: "#c9c4ba" } as const;
-const GRID_STROKE = "#e8e6e1";
+const AXIS_TICK = { fill: "#5d6572", fontSize: 12 } as const;
+const AXIS_LINE = { stroke: "#c8ced8" } as const;
+const GRID_STROKE = "#e6e9ee";
 const TOOLTIP_STYLE = {
-  border: "1px solid #e8e6e1",
-  borderRadius: 4,
+  border: "1px solid #dde1e7",
+  borderRadius: 6,
   background: "#ffffff",
+  boxShadow: "0 12px 28px -18px rgb(17 24 39 / 45%)",
+  color: "#20242b",
   fontSize: 12,
 } as const;
 
@@ -38,10 +40,10 @@ const STATUS_ROWS: Array<{
   color: string;
 }> = [
   { key: "CONFIRMED", label: "Подтверждены", color: "#315b3b" },
-  { key: "PENDING", label: "Ожидают", color: "#c8963e" },
-  { key: "COMPLETED", label: "Завершены", color: "#6d6a63" },
-  { key: "CANCELLED", label: "Отменены", color: "#a63d35" },
-  { key: "NO_SHOW", label: "Неявки", color: "#c98680" },
+  { key: "PENDING", label: "Ожидают", color: "#9a742f" },
+  { key: "COMPLETED", label: "Завершены", color: "#5c6675" },
+  { key: "CANCELLED", label: "Отменены", color: "#9d3730" },
+  { key: "NO_SHOW", label: "Неявки", color: "#6d3f57" },
 ];
 
 function formatShortDate(value: string): string {
@@ -77,11 +79,9 @@ function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <section
-      className={`border border-border bg-white p-4 sm:p-5 ${className ?? ""}`}
-    >
+    <section className={`panel p-4 sm:p-5 ${className ?? ""}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-serif text-xl">{title}</h2>
+        <h2 className="font-heading text-xl">{title}</h2>
         <span className="text-xs text-secondary">{hint}</span>
       </div>
       <p className="mt-1 text-xs text-secondary">{description}</p>
@@ -118,15 +118,15 @@ function DailyBookingsChart({ daily }: { daily: AdminAnalyticsDailyPoint[] }) {
           contentStyle={TOOLTIP_STYLE}
           labelFormatter={(label) => formatLongDate(String(label))}
         />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: 12, color: "#5d6572" }} />
         <Area
           type="monotone"
           dataKey="total"
           name="Всего"
-          stroke="#c8963e"
+          stroke="#7d6339"
           strokeWidth={2}
-          fill="#c8963e"
-          fillOpacity={0.16}
+          fill="#c6ad83"
+          fillOpacity={0.22}
         />
         <Area
           type="monotone"
@@ -173,7 +173,7 @@ function WeekdayBookingsChart({
         <Bar
           dataKey="total"
           name="Бронирования"
-          fill="#c8963e"
+          fill="#7d6339"
           radius={[3, 3, 0, 0]}
           maxBarSize={48}
         />
@@ -211,7 +211,7 @@ function HourlyBookingsChart({ hours }: { hours: AdminAnalyticsHourPoint[] }) {
         <Bar
           dataKey="total"
           name="Бронирования"
-          fill="#c8963e"
+          fill="#7d6339"
           radius={[3, 3, 0, 0]}
           maxBarSize={24}
         />

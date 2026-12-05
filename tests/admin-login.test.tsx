@@ -2,10 +2,16 @@ import type { GetServerSidePropsContext } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getServerSideProps } from "@/pages/admin/login";
 
-const sessionMocks = vi.hoisted(() => ({ getCurrentStaffUser: vi.fn() }));
+const sessionMocks = vi.hoisted(() => ({
+  getCurrentStaffUser: vi.fn(),
+  isDemoLoginAvailable: vi.fn(() => false),
+}));
 
 vi.mock("@/server/auth/session", () => ({
   getCurrentStaffUser: sessionMocks.getCurrentStaffUser,
+}));
+vi.mock("@/server/auth/demo", () => ({
+  isDemoLoginAvailable: sessionMocks.isDemoLoginAvailable,
 }));
 
 function createContext(returnTo?: string): GetServerSidePropsContext {
@@ -24,7 +30,10 @@ function createContext(returnTo?: string): GetServerSidePropsContext {
 }
 
 describe("admin login page session redirects", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionMocks.isDemoLoginAvailable.mockReturnValue(false);
+  });
 
   it("keeps the login page for anonymous visitors and preserves a safe return path", async () => {
     sessionMocks.getCurrentStaffUser.mockResolvedValue(null);
@@ -32,7 +41,19 @@ describe("admin login page session redirects", () => {
     await expect(
       getServerSideProps(createContext("/admin/reservations?status=PENDING")),
     ).resolves.toEqual({
-      props: { redirectTo: "/admin/reservations?status=PENDING" },
+      props: {
+        redirectTo: "/admin/reservations?status=PENDING",
+        demoLoginAvailable: false,
+      },
+    });
+  });
+
+  it("exposes the demo shortcut only when the server confirms demo mode", async () => {
+    sessionMocks.getCurrentStaffUser.mockResolvedValue(null);
+    sessionMocks.isDemoLoginAvailable.mockReturnValue(true);
+
+    await expect(getServerSideProps(createContext())).resolves.toEqual({
+      props: { redirectTo: "/admin", demoLoginAvailable: true },
     });
   });
 
@@ -55,7 +76,7 @@ describe("admin login page session redirects", () => {
     await expect(
       getServerSideProps(createContext("https://attacker.example")),
     ).resolves.toEqual({
-      props: { redirectTo: "/admin" },
+      props: { redirectTo: "/admin", demoLoginAvailable: false },
     });
   });
 });

@@ -24,6 +24,24 @@ export async function loginStaff(credentials: {
   return response.data.data.user;
 }
 
+/**
+ * Signs in with the server-configured demo account. The browser never sees the
+ * demo password; the endpoint re-checks demo mode and the database guard before
+ * creating a normal staff session.
+ */
+export async function loginAsDemo(): Promise<AuthenticatedStaff> {
+  const response =
+    await apiClient.post<ApiResponse<{ user: AuthenticatedStaff }>>(
+      "/auth/demo-login",
+    );
+
+  if (!response.data.success) {
+    throw new Error(response.data.error.message);
+  }
+
+  return response.data.data.user;
+}
+
 export async function logoutStaff(): Promise<void> {
   const response =
     await apiClient.post<ApiResponse<{ loggedOut: true }>>("/auth/logout");

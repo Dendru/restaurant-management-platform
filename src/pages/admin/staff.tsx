@@ -221,8 +221,10 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
     <AdminShell staffUser={staffUser} active="staff">
       <div>
         <p className="eyebrow">Tablehouse · Панель команды</p>
-        <h1 className="mt-2 font-serif text-4xl">Сотрудники</h1>
-        <p className="mt-2 text-sm text-secondary">
+        <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+          Сотрудники
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm text-secondary">
           Роли определяют доступ к разделам панели. Изменения применяются сразу:
           роль проверяется по базе данных при каждом запросе.
         </p>
@@ -230,7 +232,7 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
 
       {notice && (
         <p
-          className={`mt-5 border-l-2 px-4 py-3 text-sm ${notice.kind === "error" ? "border-red-700 bg-red-50 text-red-800" : "border-primary bg-primary/10 text-foreground"}`}
+          className={`notice mt-5 ${notice.kind === "error" ? "notice-error" : "notice-success"}`}
           role="status"
         >
           {notice.message}
@@ -238,20 +240,19 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
       )}
 
       {staffQuery.isPending && (
-        <p className="py-10 text-sm text-secondary" role="status">
-          Загружаем сотрудников…
-        </p>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]" role="status">
+          <div className="h-80 animate-pulse rounded-lg border border-border bg-white" />
+          <div className="h-72 animate-pulse rounded-lg border border-border bg-white" />
+          <span className="sr-only">Загружаем сотрудников…</span>
+        </div>
       )}
 
       {staffQuery.isError && (
-        <div
-          className="mt-6 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-6" role="alert">
           <p>Не удалось загрузить список сотрудников.</p>
           <button
             type="button"
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void staffQuery.refetch()}
           >
             Повторить
@@ -260,11 +261,11 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
       )}
 
       {staffQuery.data && (
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
-          <section aria-labelledby="staff-list-title">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:gap-8">
+          <section className="panel p-4 sm:p-5" aria-labelledby="staff-list-title">
             <div className="border-b border-border pb-4">
               <p className="eyebrow">Команда ресторана</p>
-              <h2 id="staff-list-title" className="mt-1 font-serif text-2xl">
+              <h2 id="staff-list-title" className="mt-1 font-heading text-2xl">
                 Список сотрудников
               </h2>
             </div>
@@ -293,7 +294,7 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
                         </p>
                       </div>
                       <span
-                        className={`border px-2 py-0.5 text-xs ${staff.isActive ? "border-primary/30 bg-primary/10 text-foreground" : "border-border bg-background text-secondary"}`}
+                        className={`status-label ${staff.isActive ? "status-confirmed" : "status-cancelled"}`}
                       >
                         {staff.isActive ? "Доступ открыт" : "Доступ закрыт"}
                       </span>
@@ -348,10 +349,10 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
             </ul>
           </section>
 
-          <section aria-labelledby="staff-create-title">
+          <section className="panel h-fit p-4 sm:p-5" aria-labelledby="staff-create-title">
             <div className="border-b border-border pb-4">
               <p className="eyebrow">Новый доступ</p>
-              <h2 id="staff-create-title" className="mt-1 font-serif text-2xl">
+              <h2 id="staff-create-title" className="mt-1 font-heading text-2xl">
                 Добавить сотрудника
               </h2>
             </div>
@@ -359,7 +360,7 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
             <form
               onSubmit={submitCreate}
               noValidate
-              className="mt-4 border border-border bg-white p-4"
+              className="mt-4 rounded-md border border-border bg-surface-subtle p-4"
             >
               <div className="flex flex-col gap-3">
                 <label>
@@ -428,7 +429,7 @@ export default function AdminStaffPage({ staffUser }: AdminStaffPageProps) {
               <form
                 onSubmit={submitPassword}
                 noValidate
-                className="mt-6 border border-border bg-white p-4"
+                className="mt-4 rounded-md border border-border bg-surface-subtle p-4"
               >
                 <p className="text-sm font-semibold">
                   Новый пароль для {passwordFor.email}

@@ -129,11 +129,13 @@ export default function AdminReservationDetailPage({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">Tablehouse · Панель команды</p>
-          <h1 className="mt-2 font-serif text-4xl">Детали бронирования</h1>
+          <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+            Детали бронирования
+          </h1>
           <p className="mt-2 text-sm text-secondary">
             <Link
               href="/admin/reservations"
-              className="underline decoration-primary decoration-2 underline-offset-4"
+              className="font-semibold text-primary-deep underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
             >
               ← Ко всем бронированиям
             </Link>
@@ -143,7 +145,7 @@ export default function AdminReservationDetailPage({
 
       {notice && (
         <p
-          className={`mt-5 border-l-2 px-4 py-3 text-sm ${notice.kind === "error" ? "border-red-700 bg-red-50 text-red-800" : "border-primary bg-primary/10 text-foreground"}`}
+          className={`notice mt-5 ${notice.kind === "error" ? "notice-error" : "notice-success"}`}
           role="status"
         >
           {notice.message}
@@ -151,16 +153,15 @@ export default function AdminReservationDetailPage({
       )}
 
       {detailQuery.isPending && (
-        <p className="py-10 text-sm text-secondary" role="status">
-          Загружаем бронирование…
-        </p>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]" role="status">
+          <div className="h-80 animate-pulse rounded-lg border border-border bg-white" />
+          <div className="h-56 animate-pulse rounded-lg border border-border bg-white" />
+          <span className="sr-only">Загружаем бронирование…</span>
+        </div>
       )}
 
       {detailQuery.isError && (
-        <div
-          className="mt-6 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-6" role="alert">
           <p>
             {detailQuery.error instanceof ApiRequestError &&
             detailQuery.error.status === 404
@@ -169,7 +170,7 @@ export default function AdminReservationDetailPage({
           </p>
           <button
             type="button"
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void detailQuery.refetch()}
           >
             Повторить
@@ -178,12 +179,12 @@ export default function AdminReservationDetailPage({
       )}
 
       {reservation && (
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
-          <section className="border border-border bg-white p-5 sm:p-7">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:gap-8">
+          <section className="panel p-5 sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
               <div>
                 <p className="eyebrow">Код {reservation.confirmationCode}</p>
-                <h2 className="mt-1 font-serif text-2xl">
+                <h2 className="mt-1 font-heading text-2xl">
                   {reservation.customer.name}
                 </h2>
                 <p className="mt-1 text-sm text-secondary">
@@ -246,7 +247,7 @@ export default function AdminReservationDetailPage({
             <div className="mt-7 border-t border-border pt-5">
               <p className="text-sm font-semibold">Действия со статусом</p>
               {readOnly ? (
-                <p className="mt-2 text-sm text-secondary">
+                <p className="notice notice-info mt-3">
                   Демонстрационный режим: изменение статуса недоступно.
                 </p>
               ) : actions.length === 0 ? (
@@ -284,10 +285,10 @@ export default function AdminReservationDetailPage({
             </div>
           </section>
 
-          <aside className="h-fit border border-border bg-white p-5 sm:p-6">
+          <aside className="panel h-fit p-5 sm:p-6">
             <p className="eyebrow">Переназначение стола</p>
             {readOnly ? (
-              <p className="mt-3 text-sm text-secondary">
+              <p className="notice notice-info mt-3">
                 Демонстрационный режим: переназначение стола недоступно.
               </p>
             ) : !editable ? (

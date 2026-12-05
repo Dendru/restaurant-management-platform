@@ -32,7 +32,7 @@ const AnalyticsCharts = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="h-64 animate-pulse border border-border bg-white"
+        className="h-64 animate-pulse rounded-lg border border-border bg-white"
         aria-hidden="true"
       />
     ),
@@ -101,8 +101,8 @@ function KpiCard({
     <article className="metric-panel">
       <p className="text-sm text-secondary">{label}</p>
       <p
-        className={`mt-3 font-serif text-4xl tabular-nums ${
-          accent ? "text-primary" : "text-foreground"
+        className={`mt-3 font-heading text-4xl tabular-nums ${
+          accent ? "text-primary-deep" : "text-foreground"
         }`}
       >
         {value}
@@ -169,7 +169,7 @@ function PeriodControls({
 
   return (
     <section
-      className="mt-6 border border-border bg-white p-4"
+      className="panel mt-6 p-4"
       aria-label="Период аналитики"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -247,10 +247,7 @@ function PeriodControls({
       </div>
 
       {rangeError && (
-        <p
-          className="mt-3 border-l-2 border-red-700 bg-red-50 px-3 py-2 text-sm text-red-800"
-          role="alert"
-        >
+        <p className="notice notice-error mt-3" role="alert">
           {rangeError}
         </p>
       )}
@@ -322,7 +319,9 @@ export default function AdminAnalyticsPage({
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="eyebrow">Tablehouse · Панель команды</p>
-          <h1 className="mt-2 font-serif text-4xl">Аналитика</h1>
+          <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+            Аналитика
+          </h1>
           <p className="mt-2 max-w-3xl text-sm text-secondary">
             Только фактические данные бронирований. Показатели считаются по
             дате визита в часовом поясе ресторана
@@ -350,7 +349,7 @@ export default function AdminAnalyticsPage({
             {Array.from({ length: 6 }, (_, index) => (
               <div
                 key={index}
-                className="h-28 animate-pulse border border-border bg-white"
+                className="h-28 animate-pulse rounded-lg border border-border bg-white"
                 aria-hidden="true"
               />
             ))}
@@ -359,14 +358,11 @@ export default function AdminAnalyticsPage({
       )}
 
       {analytics.isError && (
-        <div
-          className="mt-6 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-6" role="alert">
           <p>{errorMessage}</p>
           <button
             type="button"
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void analytics.refetch()}
           >
             Повторить
@@ -440,11 +436,11 @@ export default function AdminAnalyticsPage({
           </div>
 
           {data.totals.bookings === 0 ? (
-            <div className="mt-6 border border-border bg-white p-8 text-center">
-              <p className="font-serif text-xl">
+            <div className="empty-state mt-6 py-10">
+              <p className="font-heading text-xl text-foreground">
                 За выбранный период бронирований нет
               </p>
-              <p className="mx-auto mt-2 max-w-xl text-sm text-secondary">
+              <p className="mx-auto mt-2 max-w-xl">
                 Все показатели равны нулю. Выберите другой период или более
                 широкий диапазон дат — данные появятся, как только в нём будут
                 визиты.

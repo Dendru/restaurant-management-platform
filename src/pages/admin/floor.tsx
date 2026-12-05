@@ -286,8 +286,10 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
     <AdminShell staffUser={staffUser} active="floor">
       <div>
         <p className="eyebrow">Tablehouse · Панель команды</p>
-        <h1 className="mt-2 font-serif text-4xl">Зал и столы</h1>
-        <p className="mt-2 text-sm text-secondary">
+        <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+          Зал и столы
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm text-secondary">
           Зоны и столы, из которых сервер выбирает место для брони. Отключённые
           столы не участвуют в новых бронированиях.
         </p>
@@ -295,7 +297,7 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
 
       {notice && (
         <p
-          className={`mt-5 border-l-2 px-4 py-3 text-sm ${notice.kind === "error" ? "border-red-700 bg-red-50 text-red-800" : "border-primary bg-primary/10 text-foreground"}`}
+          className={`notice mt-5 ${notice.kind === "error" ? "notice-error" : "notice-success"}`}
           role="status"
         >
           {notice.message}
@@ -303,20 +305,19 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
       )}
 
       {floorQuery.isPending && (
-        <p className="py-10 text-sm text-secondary" role="status">
-          Загружаем зал…
-        </p>
+        <div className="mt-6 space-y-4" role="status">
+          <div className="h-16 animate-pulse rounded-lg border border-border bg-white" />
+          <div className="h-72 animate-pulse rounded-lg border border-border bg-white" />
+          <span className="sr-only">Загружаем зал…</span>
+        </div>
       )}
 
       {floorQuery.isError && (
-        <div
-          className="mt-6 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-6" role="alert">
           <p>Не удалось загрузить зоны и столы.</p>
           <button
             type="button"
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void floorQuery.refetch()}
           >
             Повторить
@@ -331,7 +332,7 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
               <p className="eyebrow">Живая схема</p>
               <h2
                 id="floor-plan-title"
-                className="mt-1 font-serif text-2xl"
+                className="mt-1 font-heading text-2xl"
               >
                 План зала
               </h2>
@@ -353,319 +354,328 @@ export default function AdminFloorPage({ staffUser }: AdminFloorPageProps) {
             </div>
           </section>
 
-          <div className="mt-10 grid gap-8 lg:grid-cols-2">
-
-          <section aria-labelledby="zones-title">
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-              <div>
-                <p className="eyebrow">Структура зала</p>
-                <h2 id="zones-title" className="mt-1 font-serif text-2xl">
-                  Зоны
-                </h2>
-              </div>
-              {canManageFloor && (
-                <button
-                  type="button"
-                  className="button-secondary min-h-9 px-3 py-1.5 text-xs"
-                  onClick={startZoneCreate}
-                >
-                  Новая зона
-                </button>
-              )}
-            </div>
-
-            {canManageFloor && (
-              <form
-                onSubmit={submitZone}
-                noValidate
-                className="mt-4 border border-border bg-white p-4"
-              >
-              <p className="text-sm font-semibold">
-                {editingZoneId ? "Редактирование зоны" : "Создание зоны"}
-              </p>
-              <div className="mt-3 flex flex-col gap-3">
-                <label>
-                  <span className="field-label">Название</span>
-                  <input
-                    className="field-control"
-                    aria-invalid={Boolean(zoneForm.formState.errors.name)}
-                    {...zoneForm.register("name")}
-                  />
-                  {zoneForm.formState.errors.name && (
-                    <p className="mt-1 text-sm text-red-700" role="alert">
-                      {zoneForm.formState.errors.name.message}
-                    </p>
-                  )}
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--primary)]"
-                    {...zoneForm.register("isActive")}
-                  />
-                  Зона активна
-                </label>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="submit"
-                  className="button-primary min-h-9 px-3 py-1.5 text-xs"
-                  disabled={busy}
-                >
-                  {zoneMutation.isPending
-                    ? "Сохраняем…"
-                    : editingZoneId
-                      ? "Сохранить зону"
-                      : "Создать зону"}
-                </button>
-                {editingZoneId && (
+          <div className="mt-8 grid gap-6 xl:grid-cols-2">
+            <section
+              className="panel p-4 sm:p-5"
+              aria-labelledby="zones-title"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+                <div>
+                  <p className="eyebrow">Структура зала</p>
+                  <h2 id="zones-title" className="mt-1 font-heading text-2xl">
+                    Зоны
+                  </h2>
+                </div>
+                {canManageFloor && (
                   <button
                     type="button"
                     className="button-secondary min-h-9 px-3 py-1.5 text-xs"
-                    disabled={busy}
                     onClick={startZoneCreate}
                   >
-                    Отмена
+                    Новая зона
                   </button>
                 )}
               </div>
-              </form>
-            )}
 
-            {zones.length === 0 ? (
-              <p className="border-b border-border py-6 text-sm text-secondary">
-                Зон пока нет. Создайте первую зону, затем добавьте столы.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {zones.map((zone) => (
-                  <li key={zone.id} className="py-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-medium">{zone.name}</p>
-                        <p className="mt-1 text-xs text-secondary">
-                          {zone.tableCount} столов · активных{" "}
-                          {zone.activeTableCount} ·{" "}
-                          {zone.isActive ? "зона активна" : "зона отключена"}
-                        </p>
-                      </div>
-                      {canManageFloor && (
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                            disabled={busy}
-                            onClick={() => startZoneEdit(zone)}
-                          >
-                            Изменить
-                          </button>
-                          <button
-                            type="button"
-                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                            disabled={busy || zone.tableCount > 0}
-                            title={
-                              zone.tableCount > 0
-                                ? "Сначала удалите или перенесите столы"
-                                : undefined
-                            }
-                            onClick={() => deleteZone(zone)}
-                          >
-                            Удалить
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="tables-title">
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-              <div>
-                <p className="eyebrow">Посадочные места</p>
-                <h2 id="tables-title" className="mt-1 font-serif text-2xl">
-                  Столы
-                </h2>
-              </div>
               {canManageFloor && (
-                <button
-                  type="button"
-                  className="button-secondary min-h-9 px-3 py-1.5 text-xs"
-                  onClick={() => startTableCreate()}
-                  disabled={zones.length === 0}
-                  title={
-                    zones.length === 0
-                      ? "Сначала создайте хотя бы одну зону"
-                      : undefined
-                  }
+                <form
+                  onSubmit={submitZone}
+                  noValidate
+                  className="mt-4 rounded-md border border-border bg-surface-subtle p-4"
                 >
-                  Новый стол
-                </button>
-              )}
-            </div>
-
-            {zones.length === 0 ? (
-              <p className="mt-4 border border-border bg-white p-4 text-sm text-secondary">
-                Чтобы добавить стол, сначала создайте зону.
-              </p>
-            ) : canManageFloor ? (
-              <form
-                id="table-form"
-                onSubmit={submitTable}
-                noValidate
-                className="mt-4 border border-border bg-white p-4"
-              >
-                <p className="text-sm font-semibold">
-                  {editingTableId ? "Редактирование стола" : "Создание стола"}
-                </p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <label>
-                    <span className="field-label">Название</span>
-                    <input
-                      className="field-control"
-                      aria-invalid={Boolean(tableForm.formState.errors.name)}
-                      {...tableForm.register("name")}
-                    />
-                    {tableForm.formState.errors.name && (
-                      <p className="mt-1 text-sm text-red-700" role="alert">
-                        {tableForm.formState.errors.name.message}
-                      </p>
-                    )}
-                  </label>
-                  <label>
-                    <span className="field-label">Мест</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      className="field-control"
-                      aria-invalid={Boolean(
-                        tableForm.formState.errors.capacity,
+                  <p className="text-sm font-semibold">
+                    {editingZoneId
+                      ? "Редактирование зоны"
+                      : "Создание зоны"}
+                  </p>
+                  <div className="mt-3 flex flex-col gap-3">
+                    <label>
+                      <span className="field-label">Название</span>
+                      <input
+                        className="field-control"
+                        aria-invalid={Boolean(zoneForm.formState.errors.name)}
+                        {...zoneForm.register("name")}
+                      />
+                      {zoneForm.formState.errors.name && (
+                        <p className="mt-1 text-sm text-red-700" role="alert">
+                          {zoneForm.formState.errors.name.message}
+                        </p>
                       )}
-                      {...tableForm.register("capacity", {
-                        valueAsNumber: true,
-                      })}
-                    />
-                    {tableForm.formState.errors.capacity && (
-                      <p className="mt-1 text-sm text-red-700" role="alert">
-                        {tableForm.formState.errors.capacity.message}
-                      </p>
-                    )}
-                  </label>
-                  <label className="sm:col-span-2">
-                    <span className="field-label">Зона</span>
-                    <select
-                      className="field-control"
-                      aria-invalid={Boolean(
-                        tableForm.formState.errors.zoneId,
-                      )}
-                      {...tableForm.register("zoneId")}
-                    >
-                      <option value="">Выберите зону</option>
-                      {zones.map((zone) => (
-                        <option key={zone.id} value={zone.id}>
-                          {zone.name}
-                          {zone.isActive ? "" : " (отключена)"}
-                        </option>
-                      ))}
-                    </select>
-                    {tableForm.formState.errors.zoneId && (
-                      <p className="mt-1 text-sm text-red-700" role="alert">
-                        {tableForm.formState.errors.zoneId.message}
-                      </p>
-                    )}
-                  </label>
-                </div>
-                <label className="mt-3 flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--primary)]"
-                    {...tableForm.register("isActive")}
-                  />
-                  Стол доступен для новых броней
-                </label>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="submit"
-                    className="button-primary min-h-9 px-3 py-1.5 text-xs"
-                    disabled={busy}
-                  >
-                    {tableMutation.isPending
-                      ? "Сохраняем…"
-                      : editingTableId
-                        ? "Сохранить стол"
-                        : "Создать стол"}
-                  </button>
-                  {editingTableId && (
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[var(--primary-strong)]"
+                        {...zoneForm.register("isActive")}
+                      />
+                      Зона активна
+                    </label>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
                     <button
-                      type="button"
-                      className="button-secondary min-h-9 px-3 py-1.5 text-xs"
+                      type="submit"
+                      className="button-primary min-h-9 px-3 py-1.5 text-xs"
                       disabled={busy}
-                      onClick={() => startTableCreate()}
                     >
-                      Отмена
+                      {zoneMutation.isPending
+                        ? "Сохраняем…"
+                        : editingZoneId
+                          ? "Сохранить зону"
+                          : "Создать зону"}
                     </button>
-                  )}
-                </div>
-              </form>
-            ) : (
-              <p className="mt-4 border border-border bg-white p-4 text-sm text-secondary">
-                {staffUser.isDemo
-                  ? "Демонстрационный режим: изменение зала недоступно."
-                  : "Добавлять и изменять столы могут владелец и менеджер."}
-              </p>
-            )}
+                    {editingZoneId && (
+                      <button
+                        type="button"
+                        className="button-secondary min-h-9 px-3 py-1.5 text-xs"
+                        disabled={busy}
+                        onClick={startZoneCreate}
+                      >
+                        Отмена
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
 
-            {tables.length === 0 ? (
-              <p className="border-b border-border py-6 text-sm text-secondary">
-                Столов пока нет.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {tables.map((table) => (
-                  <li key={table.id} className="py-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-medium">
-                          {table.name}{" "}
-                          {!table.isActive && (
-                            <span className="status-label status-cancelled ml-1">
-                              Отключён
-                            </span>
-                          )}
-                        </p>
-                        <p className="mt-1 text-xs text-secondary">
-                          {table.zone.name} · {table.capacity} мест
-                        </p>
-                      </div>
-                      {canManageFloor && (
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                            disabled={busy}
-                            onClick={() => startTableEdit(table)}
-                          >
-                            Изменить
-                          </button>
-                          <button
-                            type="button"
-                            className="button-secondary min-h-8 px-2.5 py-1 text-xs"
-                            disabled={busy}
-                            onClick={() => deleteTable(table)}
-                          >
-                            Удалить
-                          </button>
+              {zones.length === 0 ? (
+                <p className="empty-state mt-4">
+                  Зон пока нет. Создайте первую зону, затем добавьте столы.
+                </p>
+              ) : (
+                <ul className="mt-2 divide-y divide-border">
+                  {zones.map((zone) => (
+                    <li key={zone.id} className="py-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold">{zone.name}</p>
+                          <p className="mt-1 text-xs text-secondary">
+                            {zone.tableCount} столов · активных{" "}
+                            {zone.activeTableCount} ·{" "}
+                            {zone.isActive
+                              ? "зона активна"
+                              : "зона отключена"}
+                          </p>
                         </div>
+                        {canManageFloor && (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                              disabled={busy}
+                              onClick={() => startZoneEdit(zone)}
+                            >
+                              Изменить
+                            </button>
+                            <button
+                              type="button"
+                              className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                              disabled={busy || zone.tableCount > 0}
+                              title={
+                                zone.tableCount > 0
+                                  ? "Сначала удалите или перенесите столы"
+                                  : undefined
+                              }
+                              onClick={() => deleteZone(zone)}
+                            >
+                              Удалить
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section
+              className="panel p-4 sm:p-5"
+              aria-labelledby="tables-title"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+                <div>
+                  <p className="eyebrow">Посадочные места</p>
+                  <h2 id="tables-title" className="mt-1 font-heading text-2xl">
+                    Столы
+                  </h2>
+                </div>
+                {canManageFloor && (
+                  <button
+                    type="button"
+                    className="button-secondary min-h-9 px-3 py-1.5 text-xs"
+                    onClick={() => startTableCreate()}
+                    disabled={zones.length === 0}
+                    title={
+                      zones.length === 0
+                        ? "Сначала создайте хотя бы одну зону"
+                        : undefined
+                    }
+                  >
+                    Новый стол
+                  </button>
+                )}
+              </div>
+
+              {zones.length === 0 ? (
+                <p className="empty-state mt-4">
+                  Чтобы добавить стол, сначала создайте зону.
+                </p>
+              ) : canManageFloor ? (
+                <form
+                  id="table-form"
+                  onSubmit={submitTable}
+                  noValidate
+                  className="mt-4 rounded-md border border-border bg-surface-subtle p-4"
+                >
+                  <p className="text-sm font-semibold">
+                    {editingTableId
+                      ? "Редактирование стола"
+                      : "Создание стола"}
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label>
+                      <span className="field-label">Название</span>
+                      <input
+                        className="field-control"
+                        aria-invalid={Boolean(tableForm.formState.errors.name)}
+                        {...tableForm.register("name")}
+                      />
+                      {tableForm.formState.errors.name && (
+                        <p className="mt-1 text-sm text-red-700" role="alert">
+                          {tableForm.formState.errors.name.message}
+                        </p>
                       )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                    </label>
+                    <label>
+                      <span className="field-label">Мест</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        className="field-control"
+                        aria-invalid={Boolean(
+                          tableForm.formState.errors.capacity,
+                        )}
+                        {...tableForm.register("capacity", {
+                          valueAsNumber: true,
+                        })}
+                      />
+                      {tableForm.formState.errors.capacity && (
+                        <p className="mt-1 text-sm text-red-700" role="alert">
+                          {tableForm.formState.errors.capacity.message}
+                        </p>
+                      )}
+                    </label>
+                    <label className="sm:col-span-2">
+                      <span className="field-label">Зона</span>
+                      <select
+                        className="field-control"
+                        aria-invalid={Boolean(
+                          tableForm.formState.errors.zoneId,
+                        )}
+                        {...tableForm.register("zoneId")}
+                      >
+                        <option value="">Выберите зону</option>
+                        {zones.map((zone) => (
+                          <option key={zone.id} value={zone.id}>
+                            {zone.name}
+                            {zone.isActive ? "" : " (отключена)"}
+                          </option>
+                        ))}
+                      </select>
+                      {tableForm.formState.errors.zoneId && (
+                        <p className="mt-1 text-sm text-red-700" role="alert">
+                          {tableForm.formState.errors.zoneId.message}
+                        </p>
+                      )}
+                    </label>
+                  </div>
+                  <label className="mt-3 flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[var(--primary-strong)]"
+                      {...tableForm.register("isActive")}
+                    />
+                    Стол доступен для новых броней
+                  </label>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      className="button-primary min-h-9 px-3 py-1.5 text-xs"
+                      disabled={busy}
+                    >
+                      {tableMutation.isPending
+                        ? "Сохраняем…"
+                        : editingTableId
+                          ? "Сохранить стол"
+                          : "Создать стол"}
+                    </button>
+                    {editingTableId && (
+                      <button
+                        type="button"
+                        className="button-secondary min-h-9 px-3 py-1.5 text-xs"
+                        disabled={busy}
+                        onClick={() => startTableCreate()}
+                      >
+                        Отмена
+                      </button>
+                    )}
+                  </div>
+                </form>
+              ) : (
+                <p className="notice notice-info mt-4">
+                  {staffUser.isDemo
+                    ? "Демонстрационный режим: изменение зала недоступно."
+                    : "Добавлять и изменять столы могут владелец и менеджер."}
+                </p>
+              )}
+
+              {tables.length === 0 ? (
+                <p className="empty-state mt-4">Столов пока нет.</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-border">
+                  {tables.map((table) => (
+                    <li key={table.id} className="py-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold">
+                            {table.name}{" "}
+                            {!table.isActive && (
+                              <span className="status-label status-cancelled ml-1">
+                                Отключён
+                              </span>
+                            )}
+                          </p>
+                          <p className="mt-1 text-xs text-secondary">
+                            {table.zone.name} · {table.capacity} мест
+                          </p>
+                        </div>
+                        {canManageFloor && (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                              disabled={busy}
+                              onClick={() => startTableEdit(table)}
+                            >
+                              Изменить
+                            </button>
+                            <button
+                              type="button"
+                              className="button-secondary min-h-8 px-2.5 py-1 text-xs"
+                              disabled={busy}
+                              onClick={() => deleteTable(table)}
+                            >
+                              Удалить
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         </>
       )}

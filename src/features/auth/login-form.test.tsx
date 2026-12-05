@@ -7,21 +7,28 @@ import { ApiRequestError } from "@/types/api";
 
 const mocks = vi.hoisted(() => ({
   loginStaff: vi.fn(),
+  loginAsDemo: vi.fn(),
   replace: vi.fn(),
 }));
 
-vi.mock("@/services/auth", () => ({ loginStaff: mocks.loginStaff }));
+vi.mock("@/services/auth", () => ({
+  loginStaff: mocks.loginStaff,
+  loginAsDemo: mocks.loginAsDemo,
+}));
 vi.mock("next/router", () => ({
   useRouter: () => ({ replace: mocks.replace }),
 }));
 
-function renderForm() {
+function renderForm(demoLoginAvailable = false) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <LoginForm redirectTo="/admin/reservations" />
+      <LoginForm
+        redirectTo="/admin/reservations"
+        demoLoginAvailable={demoLoginAvailable}
+      />
     </QueryClientProvider>,
   );
 }
@@ -31,6 +38,12 @@ beforeEach(() => {
   mocks.loginStaff.mockResolvedValue({
     id: "staff-1",
     email: "manager@tablehouse.test",
+  });
+  mocks.loginAsDemo.mockResolvedValue({
+    id: "staff-demo",
+    email: "demo@tablehouse.test",
+    role: "MANAGER",
+    isDemo: true,
   });
 });
 
@@ -110,5 +123,60 @@ describe("staff login form", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Слишком много попыток. Попробуйте позже.",
     );
+  });
+
+  it("hides the demo shortcut when the server reports demo mode is unavailable", () => {
+    renderForm(false);
+
+    expect(
+      screen.queryByRole("button", { name: "Войти как демо" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Войти" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the demo with one click and redirects into the admin area", async () => {
+    const user = userEvent.setup();
+    renderForm(true);
+
+    await user.click(screen.getByRole("button", { name: "Войти как демо" }));
+
+    expect(mocks.loginAsDemo).toHaveBeenCalledOnce();
+    expect(mocks.loginStaff).not.toHaveBeenCalled();
+    expect(mocks.replace).toHaveBeenCalledWith("/admin/reservations");
+  });
+
+  it("shows a safe message when the demo shortcut is not available", async () => {
+    const user = userEvent.setup();
+    mocks.loginAsDemo.mockRejectedValue(
+      new ApiRequestError(
+        404,
+        "DEMO_LOGIN_UNAVAILABLE",
+        "Демо-вход сейчас недоступен",
+      ),
+    );
+    renderForm(true);
+
+    await user.click(screen.getByRole("button", { name: "Войти как демо" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Демо-вход сейчас недоступен. Войдите с рабочей учётной записью.",
+    );
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("disables the demo button while the request is pending", async () => {
+    const user = userEvent.setup();
+    mocks.loginAsDemo.mockImplementation(() => new Promise(() => {}));
+    renderForm(true);
+
+    await user.click(screen.getByRole("button", { name: "Войти как демо" }));
+
+    const pendingButton = await screen.findByRole("button", {
+      name: "Открываем демо…",
+    });
+    expect(pendingButton).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Войти" })).toBeDisabled();
   });
 });

@@ -50,6 +50,42 @@ export function getDemoStaffEmail(
   ).toLowerCase();
 }
 
+/**
+ * Password for the configured demo account. It is only read on the server and
+ * never sent to the browser. Values outside the documented length are treated
+ * as absent so a malformed deployment fails closed instead of exposing a weak
+ * shortcut into the demo.
+ */
+export function getDemoStaffPassword(
+  source: DemoEnvSource = process.env,
+): string | undefined {
+  const password = readEnv("DEMO_STAFF_PASSWORD", source);
+
+  if (!password || password.length < 16 || password.length > 128) {
+    return undefined;
+  }
+
+  return password;
+}
+
+/**
+ * Whether the login page may offer the one-click demo entry. This only reports
+ * configuration availability; it never returns the password or the database
+ * details. Any malformed or incomplete demo setup disables the shortcut.
+ */
+export function isDemoLoginAvailable(
+  source: DemoEnvSource = process.env,
+): boolean {
+  try {
+    if (!isDemoModeEnabled(source)) return false;
+    if (!getDemoStaffPassword(source)) return false;
+    assertDemoModeReady(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function databaseNameFromUrl(databaseUrl: string): string {
   const name = readDatabaseName(databaseUrl);
 

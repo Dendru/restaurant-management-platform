@@ -373,7 +373,7 @@ export function FloorPlan({
 
   if (data.zones.length === 0) {
     return (
-      <div className="border border-border bg-white p-6 text-sm text-secondary">
+      <div className="empty-state">
         Зал ещё не размечен. Создайте первую зону, чтобы добавлять столы на
         схему.
       </div>
@@ -385,15 +385,15 @@ export function FloorPlan({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-xs text-secondary">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full border border-[#c9c4ba] bg-white" />
+            <span className="size-2.5 rounded-full border border-border-strong bg-white" />
             Свободен
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full border border-[#c8963e] bg-[#fbf0dd]" />
+            <span className="size-2.5 rounded-full border border-[#b69663] bg-[#f6ecdc]" />
             Занят
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full border border-dashed border-[#b8b2a8] bg-[#f3f2ef]" />
+            <span className="size-2.5 rounded-full border border-dashed border-[#aeb5bf] bg-[#f0f1f2]" />
             Отключён
           </span>
         </div>
@@ -445,7 +445,7 @@ export function FloorPlan({
       </div>
 
       {canEdit && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-border bg-white px-4 py-3">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-subtle px-4 py-3">
           <p className="text-xs text-secondary" role="status">
             {dirtyTables.length > 0
               ? `Несохранённых изменений: ${dirtyTables.length}`
@@ -480,16 +480,13 @@ export function FloorPlan({
       )}
 
       {saveError && (
-        <p
-          className="mt-3 border-l-2 border-red-700 bg-red-50 px-4 py-3 text-sm text-red-800"
-          role="alert"
-        >
+        <p className="notice notice-error mt-3" role="alert">
           {saveError}
         </p>
       )}
 
       {!canEdit && (
-        <p className="mt-3 border-l-2 border-primary bg-primary/10 px-4 py-3 text-sm">
+        <p className="notice notice-info mt-3">
           Схема доступна для просмотра. Изменять зал могут владелец и менеджер.
         </p>
       )}
@@ -509,11 +506,11 @@ export function FloorPlan({
             <section
               key={zone.id}
               aria-label={`Зона «${zone.name}»`}
-              className={`border bg-white ${isDropTarget ? "border-primary ring-2 ring-primary/25" : "border-border"}`}
+              className={`overflow-hidden rounded-lg border bg-white shadow-[0_1px_2px_rgb(17_24_39_/_4%)] ${isDropTarget ? "border-primary-strong ring-2 ring-primary/30" : "border-border"}`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle px-4 py-3">
                 <div>
-                  <h3 className="font-serif text-xl">
+                  <h3 className="font-heading text-xl">
                     {zone.name}
                     {!zone.isActive && (
                       <span className="status-label status-cancelled ml-2">
@@ -633,7 +630,7 @@ export function FloorPlan({
 
       {selectedTable && selectedLayout && (
         <section
-          className="mt-4 border border-border bg-white p-4"
+          className="panel mt-4 p-4"
           aria-label="Выбранный стол"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -706,7 +703,7 @@ export function FloorPlan({
                   </span>
                   <input
                     type="range"
-                    className="w-full accent-[var(--primary)]"
+                    className="w-full accent-[var(--primary-strong)]"
                     min={FLOOR_TABLE_MIN_SIZE}
                     max={FLOOR_TABLE_MAX_SIZE}
                     step={8}
@@ -725,7 +722,7 @@ export function FloorPlan({
                   </span>
                   <input
                     type="range"
-                    className="w-full accent-[var(--primary)]"
+                    className="w-full accent-[var(--primary-strong)]"
                     min={FLOOR_TABLE_MIN_SIZE}
                     max={FLOOR_TABLE_MAX_SIZE}
                     step={8}
@@ -785,7 +782,7 @@ export function FloorPlan({
       {dragView?.moved && draggingTable && draggingLayout && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-50 flex items-center justify-center border-2 border-primary bg-[#fbf0dd] px-2 text-center text-xs font-semibold shadow-lg"
+          className="pointer-events-none fixed z-50 flex items-center justify-center border-2 border-primary-strong bg-[#f6ecdc] px-2 text-center text-xs font-semibold text-[#5e4824] shadow-lg"
           style={{
             left: dragView.clientX - dragView.grabX * zoom,
             top: dragView.clientY - dragView.grabY * zoom,

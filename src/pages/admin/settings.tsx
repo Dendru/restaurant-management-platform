@@ -148,28 +148,29 @@ export default function AdminSettingsPage({
     <AdminShell staffUser={staffUser} active="settings">
       <div>
         <p className="eyebrow">Tablehouse · Панель команды</p>
-        <h1 className="mt-2 font-serif text-4xl">Настройки ресторана</h1>
-        <p className="mt-2 text-sm text-secondary">
+        <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+          Настройки ресторана
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm text-secondary">
           Часы работы, часовой пояс и параметры слотов сразу влияют на
           доступность и новые бронирования.
         </p>
       </div>
 
       {settingsQuery.isPending && (
-        <p className="py-10 text-sm text-secondary" role="status">
-          Загружаем настройки…
-        </p>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]" role="status">
+          <div className="h-96 animate-pulse rounded-lg border border-border bg-white" />
+          <div className="h-64 animate-pulse rounded-lg border border-border bg-white" />
+          <span className="sr-only">Загружаем настройки…</span>
+        </div>
       )}
 
       {settingsQuery.isError && (
-        <div
-          className="mt-6 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-6" role="alert">
           <p>Не удалось загрузить настройки ресторана.</p>
           <button
             type="button"
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void settingsQuery.refetch()}
           >
             Повторить
@@ -178,11 +179,11 @@ export default function AdminSettingsPage({
       )}
 
       {settingsQuery.data && (
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:gap-8">
           <form
             onSubmit={submit}
             noValidate
-            className="border border-border bg-white p-5 sm:p-7"
+            className="panel p-5 sm:p-7"
           >
             <div className="grid gap-5 sm:grid-cols-2">
               <label>
@@ -287,7 +288,7 @@ export default function AdminSettingsPage({
             <label className="mt-6 flex items-start gap-3 border-t border-border pt-5">
               <input
                 type="checkbox"
-                className="mt-1 size-4 accent-[var(--primary)]"
+                className="mt-1 size-4 accent-[var(--primary-strong)]"
                 {...form.register("isActive")}
               />
               <span>
@@ -303,7 +304,7 @@ export default function AdminSettingsPage({
 
             {notice && (
               <p
-                className={`mt-5 border-l-2 px-4 py-3 text-sm ${notice.kind === "error" ? "border-red-700 bg-red-50 text-red-800" : "border-primary bg-primary/10 text-foreground"}`}
+                className={`notice mt-5 ${notice.kind === "error" ? "notice-error" : "notice-success"}`}
                 role="status"
               >
                 {notice.message}
@@ -344,9 +345,9 @@ export default function AdminSettingsPage({
             </div>
           </form>
 
-          <aside className="h-fit border border-border bg-white p-5 sm:p-6">
+          <aside className="panel h-fit p-5 sm:p-6">
             <p className="eyebrow">Сейчас в системе</p>
-            <p className="mt-3 font-serif text-2xl">{settingsQuery.data.name}</p>
+            <p className="mt-3 font-heading text-2xl">{settingsQuery.data.name}</p>
             <dl className="mt-5 space-y-4 text-sm">
               <div>
                 <dt className="text-secondary">Часы работы</dt>

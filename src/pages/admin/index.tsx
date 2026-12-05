@@ -3,6 +3,7 @@ import type { GetServerSideProps } from "next";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { AdminShell } from "@/features/admin/admin-shell";
+import { reservationStatusLabels } from "@/features/admin/reservation-status";
 import { fetchAdminDashboard } from "@/services/admin";
 import type { AuthenticatedStaff } from "@/services/auth";
 import { requireAdminPage } from "@/server/auth/guards";
@@ -68,19 +69,18 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
   return (
     <AdminShell staffUser={staffUser} active="dashboard">
       {router.query.forbidden === "1" && (
-        <p
-          className="mb-5 border-l-2 border-amber-600 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-          role="alert"
-        >
+        <p className="notice notice-warning mb-5" role="alert">
           Недостаточно прав для запрошенного раздела. Открыт обзор.
         </p>
       )}
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="eyebrow">Tablehouse · Панель команды</p>
-          <h1 className="mt-2 font-serif text-4xl">Обзор</h1>
+          <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+            Обзор
+          </h1>
           {data && (
-            <p className="mt-2 text-sm text-secondary">
+            <p className="mt-2 text-sm capitalize text-secondary">
               {formatDate(data.date)}
             </p>
           )}
@@ -97,18 +97,24 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
       </div>
 
       {dashboard.isPending && (
-        <p className="mt-8 text-sm text-secondary" role="status">
-          Загружаем данные…
-        </p>
+        <div className="mt-8" role="status">
+          <p className="text-sm text-secondary">Загружаем данные…</p>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div
+                key={index}
+                className="h-[7.5rem] animate-pulse rounded-lg border border-border bg-white"
+                aria-hidden="true"
+              />
+            ))}
+          </div>
+        </div>
       )}
       {dashboard.isError && (
-        <div
-          className="mt-8 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-8" role="alert">
           <p>Не удалось загрузить обзор бронирований.</p>
           <button
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void dashboard.refetch()}
             type="button"
           >
@@ -132,7 +138,7 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
                 <article key={metric.key} className="metric-panel">
                   <p className="text-sm text-secondary">{metric.label}</p>
                   <p
-                    className={`mt-3 font-serif text-4xl ${index === 1 ? "text-primary" : "text-foreground"}`}
+                    className={`mt-3 font-heading text-4xl tabular-nums ${index === 1 ? "text-primary-deep" : "text-foreground"}`}
                   >
                     {value}
                   </p>
@@ -141,24 +147,30 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
             })}
           </section>
 
-          <section className="mt-10" aria-labelledby="upcoming-title">
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+          <section
+            className="panel mt-8 overflow-hidden"
+            aria-labelledby="upcoming-title"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
               <div>
                 <p className="eyebrow">Текущая дата</p>
-                <h2 id="upcoming-title" className="mt-1 font-serif text-2xl">
+                <h2
+                  id="upcoming-title"
+                  className="mt-1 font-heading text-2xl"
+                >
                   Ближайшие бронирования
                 </h2>
               </div>
               <Link
                 href={`/admin/reservations?date=${encodeURIComponent(data.date)}`}
-                className="text-sm font-semibold text-foreground underline decoration-primary decoration-2 underline-offset-4"
+                className="text-sm font-semibold text-primary-deep underline decoration-primary decoration-2 underline-offset-4 hover:text-foreground"
               >
                 Все бронирования
               </Link>
             </div>
 
             {data.upcoming.length === 0 ? (
-              <p className="py-8 text-sm text-secondary">
+              <p className="px-5 py-10 text-center text-sm text-secondary sm:px-6">
                 На выбранную дату ближайших бронирований нет.
               </p>
             ) : (
@@ -167,13 +179,13 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
                   <Link
                     key={reservation.id}
                     href={`/admin/reservations?date=${encodeURIComponent(data.date)}`}
-                    className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-3 py-4 sm:grid-cols-[5.5rem_1fr_8rem_auto] sm:gap-5"
+                    className="grid grid-cols-[3.75rem_1fr_auto] items-center gap-3 px-5 py-4 transition-colors hover:bg-[#fbfaf7] sm:grid-cols-[5.5rem_1fr_8rem_auto] sm:gap-5 sm:px-6"
                   >
-                    <span className="font-mono text-lg font-semibold tabular-nums">
+                    <span className="font-mono text-base font-semibold tabular-nums text-foreground sm:text-lg">
                       {formatTime(reservation.startsAt, data.timezone)}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">
+                      <span className="block truncate font-semibold text-foreground">
                         {reservation.customer.name}
                       </span>
                       <span className="mt-1 block text-xs text-secondary">
@@ -186,7 +198,7 @@ export default function AdminHomePage({ staffUser }: AdminHomeProps) {
                     <span
                       className={`status-label status-${reservation.status.toLowerCase()}`}
                     >
-                      {reservation.status}
+                      {reservationStatusLabels[reservation.status]}
                     </span>
                   </Link>
                 ))}

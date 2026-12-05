@@ -132,7 +132,9 @@ export default function AdminReservationsPage({
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="eyebrow">Tablehouse · Панель команды</p>
-          <h1 className="mt-2 font-serif text-4xl">Бронирования</h1>
+          <h1 className="mt-2 font-heading text-3xl text-foreground sm:text-4xl">
+            Бронирования
+          </h1>
           <p className="mt-2 text-sm text-secondary">
             {reservationsQuery.data
               ? `${reservations.length} записей`
@@ -142,7 +144,7 @@ export default function AdminReservationsPage({
       </div>
 
       <section
-        className="mt-7 border-y border-border py-5"
+        className="panel mt-6 p-4 sm:p-5"
         aria-label="Фильтры бронирований"
       >
         <div className="grid gap-4 sm:grid-cols-[1fr_1fr_2fr]">
@@ -184,7 +186,7 @@ export default function AdminReservationsPage({
             <div className="flex gap-2">
               <input
                 id="reservation-search"
-                className="field-control"
+                className="field-control min-w-0"
                 placeholder="Поиск по гостю"
                 {...searchForm.register("search")}
               />
@@ -203,7 +205,7 @@ export default function AdminReservationsPage({
 
       {notice && (
         <p
-          className={`mt-5 border-l-2 px-4 py-3 text-sm ${notice.kind === "error" ? "border-red-700 bg-red-50 text-red-800" : "border-primary bg-primary/10 text-foreground"}`}
+          className={`notice mt-5 ${notice.kind === "error" ? "notice-error" : "notice-success"}`}
           role="status"
         >
           {notice.message}
@@ -211,19 +213,23 @@ export default function AdminReservationsPage({
       )}
 
       {reservationsQuery.isPending && (
-        <p className="py-10 text-sm text-secondary" role="status">
-          Загружаем бронирования…
-        </p>
+        <div className="panel mt-5 overflow-hidden" role="status">
+          <p className="border-b border-border px-5 py-4 text-sm text-secondary">
+            Загружаем бронирования…
+          </p>
+          <div className="divide-y divide-border">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="h-16 animate-pulse bg-white" />
+            ))}
+          </div>
+        </div>
       )}
       {reservationsQuery.isError && (
-        <div
-          className="mt-6 border border-red-200 bg-red-50 p-5 text-sm text-red-800"
-          role="alert"
-        >
+        <div className="notice notice-error mt-5" role="alert">
           <p>Не удалось загрузить список бронирований.</p>
           <button
             type="button"
-            className="mt-2 font-semibold underline"
+            className="mt-2 font-semibold underline underline-offset-4"
             onClick={() => void reservationsQuery.refetch()}
           >
             Повторить
@@ -233,46 +239,70 @@ export default function AdminReservationsPage({
       {!reservationsQuery.isPending &&
         !reservationsQuery.isError &&
         reservations.length === 0 && (
-          <p className="border-b border-border py-10 text-sm text-secondary">
+          <p className="empty-state mt-5">
             По выбранным фильтрам бронирований нет.
           </p>
         )}
 
       {reservations.length > 0 && (
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[850px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs uppercase text-secondary">
-                <th className="py-3 pr-4 font-medium">Гость</th>
-                <th className="py-3 pr-4 font-medium">Визит</th>
-                <th className="py-3 pr-4 font-medium">Гости</th>
-                <th className="py-3 pr-4 font-medium">Стол</th>
-                <th className="py-3 pr-4 font-medium">Статус</th>
-                <th className="py-3 font-medium">Действия</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {reservations.map((reservation) => (
-                <ReservationTableRow
-                  key={reservation.id}
-                  reservation={reservation}
-                  timezone={timezone}
-                  readOnly={readOnly}
-                  isPending={
-                    statusMutation.isPending &&
-                    statusMutation.variables?.id === reservation.id
-                  }
-                  onStatusChange={(status) => {
-                    const confirmation = reservationActionConfirmation(status);
-                    if (confirmation && !window.confirm(confirmation)) return;
-                    setNotice(null);
-                    statusMutation.mutate({ id: reservation.id, status });
-                  }}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="panel mt-5 hidden overflow-x-auto xl:block">
+            <table className="data-table min-w-[850px]">
+              <thead>
+                <tr>
+                  <th>Гость</th>
+                  <th>Визит</th>
+                  <th>Гости</th>
+                  <th>Стол</th>
+                  <th>Статус</th>
+                  <th>Действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reservations.map((reservation) => (
+                  <ReservationTableRow
+                    key={reservation.id}
+                    reservation={reservation}
+                    timezone={timezone}
+                    readOnly={readOnly}
+                    isPending={
+                      statusMutation.isPending &&
+                      statusMutation.variables?.id === reservation.id
+                    }
+                    onStatusChange={(status) => {
+                      const confirmation =
+                        reservationActionConfirmation(status);
+                      if (confirmation && !window.confirm(confirmation)) return;
+                      setNotice(null);
+                      statusMutation.mutate({ id: reservation.id, status });
+                    }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:hidden">
+            {reservations.map((reservation) => (
+              <ReservationCard
+                key={reservation.id}
+                reservation={reservation}
+                timezone={timezone}
+                readOnly={readOnly}
+                isPending={
+                  statusMutation.isPending &&
+                  statusMutation.variables?.id === reservation.id
+                }
+                onStatusChange={(status) => {
+                  const confirmation = reservationActionConfirmation(status);
+                  if (confirmation && !window.confirm(confirmation)) return;
+                  setNotice(null);
+                  statusMutation.mutate({ id: reservation.id, status });
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
     </AdminShell>
   );
@@ -297,10 +327,10 @@ function ReservationTableRow({
 
   return (
     <tr className="align-top">
-      <td className="py-4 pr-4">
+      <td>
         <Link
           href={`/admin/reservations/${encodeURIComponent(reservation.id)}`}
-          className="font-medium text-foreground underline decoration-primary decoration-2 underline-offset-4"
+          className="font-semibold text-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-primary-deep"
         >
           {reservation.customer.name}
         </Link>
@@ -313,46 +343,142 @@ function ReservationTableRow({
           </p>
         )}
       </td>
-      <td className="whitespace-nowrap py-4 pr-4 text-foreground">
+      <td className="whitespace-nowrap text-foreground">
         {formatReservationDateTime(reservation.startsAt, timezone)}
       </td>
-      <td className="py-4 pr-4">{reservation.guestCount}</td>
-      <td className="py-4 pr-4">{reservation.table?.name ?? "Без стола"}</td>
-      <td className="py-4 pr-4">
+      <td>{reservation.guestCount}</td>
+      <td>{reservation.table?.name ?? "Без стола"}</td>
+      <td>
         <span
           className={`status-label status-${reservation.status.toLowerCase()}`}
         >
           {reservationStatusLabels[reservation.status]}
         </span>
       </td>
-      <td className="py-4">
-        {readOnly ? (
-          <span className="text-xs text-secondary">Только просмотр</span>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {actions.map((status) => (
-              <button
-                key={status}
-                className={
-                  status === ReservationStatus.CONFIRMED
-                    ? "button-primary min-h-8 px-2.5 py-1 text-xs"
-                    : "button-secondary min-h-8 px-2.5 py-1 text-xs"
-                }
-                type="button"
-                disabled={isPending}
-                onClick={() => onStatusChange(status)}
-              >
-                {isPending ? "Сохраняем…" : reservationStatusLabels[status]}
-              </button>
-            ))}
-            {actions.length === 0 && (
-              <span className="text-xs text-secondary">
-                Нет доступных действий
-              </span>
-            )}
-          </div>
-        )}
+      <td>
+        <ReservationActions
+          readOnly={readOnly}
+          actions={actions}
+          isPending={isPending}
+          onStatusChange={onStatusChange}
+        />
       </td>
     </tr>
+  );
+}
+
+function ReservationActions({
+  readOnly,
+  actions,
+  isPending,
+  onStatusChange,
+}: {
+  readOnly: boolean;
+  actions: ActionStatus[];
+  isPending: boolean;
+  onStatusChange: (status: ActionStatus) => void;
+}) {
+  if (readOnly) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
+        <span className="size-1.5 rounded-full bg-plum" aria-hidden="true" />
+        Только просмотр
+      </span>
+    );
+  }
+
+  if (actions.length === 0) {
+    return (
+      <span className="text-xs text-secondary">Нет доступных действий</span>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {actions.map((status) => (
+        <button
+          key={status}
+          className={
+            status === ReservationStatus.CONFIRMED
+              ? "button-primary min-h-8 px-2.5 py-1 text-xs"
+              : "button-secondary min-h-8 px-2.5 py-1 text-xs"
+          }
+          type="button"
+          disabled={isPending}
+          onClick={() => onStatusChange(status)}
+        >
+          {isPending ? "Сохраняем…" : reservationStatusLabels[status]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ReservationCard({
+  reservation,
+  timezone,
+  readOnly,
+  isPending,
+  onStatusChange,
+}: ReservationTableRowProps) {
+  const actions = availableReservationActions(reservation.status);
+
+  return (
+    <article className="panel p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Link
+            href={`/admin/reservations/${encodeURIComponent(reservation.id)}`}
+            className="break-words font-semibold text-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-primary-deep"
+          >
+            {reservation.customer.name}
+          </Link>
+          <p className="mt-1 text-xs text-secondary">
+            {reservation.customer.phone}
+          </p>
+        </div>
+        <span
+          className={`status-label status-${reservation.status.toLowerCase()}`}
+        >
+          {reservationStatusLabels[reservation.status]}
+        </span>
+      </div>
+
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 text-xs">
+        <div className="min-w-0">
+          <dt className="text-secondary">Визит</dt>
+          <dd className="mt-0.5 font-medium text-foreground">
+            {formatReservationDateTime(reservation.startsAt, timezone)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-secondary">Гости</dt>
+          <dd className="mt-0.5 font-medium text-foreground">
+            {reservation.guestCount}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-secondary">Стол</dt>
+          <dd className="mt-0.5 font-medium text-foreground">
+            {reservation.table?.name ?? "Без стола"}
+          </dd>
+        </div>
+      </dl>
+
+      {reservation.comment && (
+        <p className="mt-3 whitespace-pre-line border-t border-border pt-3 text-xs leading-5 text-secondary">
+          {reservation.comment}
+        </p>
+      )}
+
+      <div className="mt-3 border-t border-border pt-3">
+        <ReservationActions
+          readOnly={readOnly}
+          actions={actions}
+          isPending={isPending}
+          onStatusChange={onStatusChange}
+        />
+      </div>
+    </article>
   );
 }
